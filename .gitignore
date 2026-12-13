@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+.DS_Store
+# generated data and caches (API responses, photos, clips): not source
+cache/
+clips/
+out/
+# local working notes
+HANDOFF.md
+WHAT_WE_BUILT.md

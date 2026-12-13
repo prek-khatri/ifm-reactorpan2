@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stopwise · test</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root { --g: #e8772e; --w: #1f9d55; --ink: #1d2433; --mute: #6b7385; --line: #e6e8ee; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); display: grid; grid-template-columns: 420px 1fr; height: 100vh; }
+  aside { overflow-y: auto; padding: 18px; border-right: 1px solid var(--line); }
+  #map { height: 100vh; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  .sub { color: var(--mute); font-size: 12.5px; }
+  .facts { margin: 12px 0; padding: 8px 10px; background: #f5f6f9; border-radius: 8px; font-size: 12.5px; }
+  .card { border: 2px solid var(--line); border-radius: 12px; padding: 12px; margin: 12px 0; cursor: pointer; }
+  .card.google.on { border-color: var(--g); } .card.pick.on { border-color: var(--w); }
+  .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .google .tag { color: var(--g); } .pick .tag { color: var(--w); }
+  .big { font-size: 26px; font-weight: 700; } .big small { font-size: 13px; font-weight: 500; color: var(--mute); }
+  .stuck { font-weight: 600; }
+  .steps { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; }
+  .steps li { padding: 3px 0; border-top: 1px dashed var(--line); }
+  .steps .wait { color: #b42318; }
+  video { width: 100%; border-radius: 8px; margin-top: 10px; background: #000; display: block; }
+  .lab { font-size: 11px; color: var(--mute); margin-top: 4px; }
+  details { font-size: 11.5px; color: var(--mute); margin-top: 4px; } details p { margin: 4px 0; }
+  .legend { font-size: 12px; color: var(--mute); margin-top: 14px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
+</style>
+<aside>
+  <h1 id="title"></h1>
+  <div class="sub" id="when"></div>
+  <div class="facts" id="facts"></div>
+  <div id="cards"></div>
+  <div class="legend">
+    <span class="dot" style="background:#d92d20"></span>minute with nothing open within 100 m ·
+    <span class="dot" style="background:#2e90fa"></span>open place (click for name and hours)<br>
+    <span class="sub" id="note"></span>
+  </div>
+</aside>
+<div id="map"></div>
+<script>
+const FIX = new URLSearchParams(location.search).get("trip") || "sunnyvale_scu";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const map = L.map("map", {maxZoom: 19});
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"}).addTo(map);
+const layers = {google: L.layerGroup().addTo(map), pick: L.layerGroup().addTo(map)};
+let D, focus = "pick";
+
+function step(s) {
+  if (s.kind === "walk") return `<li>${s.start} · Walk ${s.minutes} min</li>`;
+  if (s.kind === "wait") return `<li class="wait">${s.start} · Wait ${s.minutes} min at ${esc(s.stop)}</li>`;
+  return `<li>${s.start} · ${esc(s.line)} from ${esc(s.from)} to ${esc(s.to)} (${s.minutes} min)</li>`;
+}
+
+function card(key, r, title) {
+  if (!r) return `<div class="card"><div class="tag">Stopwise</div>Google's route already has the fewest minutes stuck outside.</div>`;
+  const p = r.preview;
+  return `<div class="card ${key} ${focus === key ? "on" : ""}" data-k="${key}">
+    <div class="tag">${title}</div>
+    <div class="big">${r.minutes}<small> min · ${r.leave} → ${r.arrive}</small></div>
+    <div class="stuck">${r.stuck_outside_min} min stuck outside <span class="sub">(nothing open within 100 m)</span></div>
+    <ul class="steps">${r.segments.map(step).join("")}</ul>
+    ${p ? `<video src="${esc(p.src)}" autoplay muted loop playsinline></video>
+      <div class="lab"><b>${esc(p.moment)}</b> · Simulated by PAN 2, not live footage</div>
+      <details><summary>What PAN 2 was given</summary><p>Start: ${esc(p.start_photo)}</p><p>Prompt: ${esc(p.prompt)}</p>
+      <p>Seed ${p.seed} · ${p.seconds} s</p></details>` : ""}
+  </div>`;
+}
+
+function draw(key, color) {
+  const g = layers[key]; g.clearLayers();
+  const r = D[key]; if (!r) return [];
+  const all = [];
+  const op = focus === key ? 1 : .35;
+  for (const s of r.segments) {
+    if (s.path.length > 1) {
+      L.polyline(s.path, {color, weight: s.kind === "ride" ? 6 : 4, opacity: op, dashArray: s.kind === "walk" ? "2 8" : null}).addTo(g);
+      all.push(...s.path);
+    }
+    if (s.kind === "wait" && s.path.length) L.circleMarker(s.path[0], {radius: 9, color, weight: 3, fillColor: "#fff", fillOpacity: 1, opacity: op})
+      .bindPopup(`Wait ${s.minutes} min at ${esc(s.stop)} (${s.start})`).addTo(g);
+  }
+  if (focus === key) {
+    for (const p of r.points) if (p.stuck) L.circleMarker([p.lat, p.lng], {radius: 4, color: "#d92d20", fillOpacity: 1})
+      .bindPopup(`${p.time} · ${p.kind} · nothing open within 100 m`).addTo(g);
+    for (const pl of r.open_places) L.circleMarker([pl.lat, pl.lng], {radius: 7, color: "#2e90fa", fillOpacity: .9})
+      .bindTooltip(esc(pl.name), {permanent: true, direction: "right", offset: [8, 0]})
+      .bindPopup(`<b>${esc(pl.name)}</b><br>${esc(pl.type)}<br>Open when you pass (${pl.seen_at}) · until ${esc(pl.open_until)}`).addTo(g);
+  }
+  return all;
+}
+
+function render() {
+  document.getElementById("cards").innerHTML = card("pick", D.pick, "Stopwise's pick · same departure") + card("google", D.google, "Google's fastest");
+  document.querySelectorAll(".card[data-k]").forEach(c => c.onclick = e => { if (e.target.closest("details,video")) return; focus = c.dataset.k; render(); });
+  const pts = [...draw("google", "#e8772e"), ...draw("pick", "#1f9d55")];
+  (focus === "google" ? layers.google : layers.pick).eachLayer(l => l.bringToFront && l.bringToFront());
+  if (pts.length && !render.fitted) { map.fitBounds(pts, {padding: [30, 30]}); render.fitted = true; }
+}
+
+fetch(`fixtures/${FIX}.json`).then(r => r.json()).then(d => {
+  D = d;
+  document.getElementById("title").textContent = `${d.trip.origin.split(",")[0]} → ${d.trip.destination.split(",")[0]}`;
+  document.getElementById("when").textContent = `Leaving ${new Date(d.trip.depart).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})} · test data, no live calls`;
+  const f = d.facts;
+  document.getElementById("facts").innerHTML = f ? `${f.dark ? "Dark" : "Daylight"} (sunset ${f.sunset}) · ${esc(f.sky)} · rain ${f.rain_pct}% · ${f.temp_c} °C <span class="sub">· ${esc(f.source)}</span>` : "";
+  document.getElementById("note").textContent = d.note;
+  render();
+});
+</script>
+</html>

@@ -1,1 +1,98 @@
-# ifm-reactorpan2
+# Stopwise
+
+**Smarter stops, better waits.**
+
+Stopwise is a trip planner for when you're getting around on your own, especially after dark. Like Google Maps, it plans a transit route. Unlike Google Maps, it counts the **minutes you'll spend outside with nothing open nearby**, picks the route that keeps that number lowest, and uses **PAN 2** (IFM's world model, via FastPAN2 on Reactor) to show each walk and bus stop **at the time you'll actually be there**.
+
+It's a planning app, not a safety app. It never calls a street "safe". It shows what can be known before you leave: what's open, how long you'll stand at a stop, the weather, and what the place looks like at that hour. The decision stays with you.
+
+Built at the IFM PAN 2 World Model Build Day (San Francisco, Dec 13, 2026). It extends **Stride**, our earlier SearchHack project, which compared Google's route with one that keeps you near open places. New here: the PAN 2 previews, check-ins, Google Places, and the walking option.
+
+---
+
+## What you see
+
+1. **Two cards.** Google's pick and Stopwise's pick, each with trip time and *minutes outside with nothing open*.
+2. **A map** with both routes and A/B pins. Tap A or B to zoom to street level.
+3. **Weather line.** Day, sky, temperature, air quality (US AQI) and whether it's dark, from Open-Meteo.
+4. **Your route, step by step.** Walk → board → ride → get off → walk → arrive. Each walk and stop row says whether something is open nearby (for example "Mel's Drive-In, open until 11:00 PM, 1 min walk"). Tap a row to open:
+   - **the PAN 2 image of that spot at your time** (the default),
+   - **▶ Time-lapse**: the clip PAN 2 made, from the real photo into your time,
+   - **Real photo**: the Street View or Google Maps photo it started from,
+   - **Check in here**: one tap each for lighting, open and shelter, plus a photo. It shows on the step right away ("Checked in 5 min ago").
+5. **Other good options.** Runner-up routes that also pass the rule, and **Walk instead**. Selecting one redraws the map and swaps "Your route" to that option.
+6. **Google's options.** Google's own route list, shown plain, with no PAN 2.
+
+Nothing runs until you press **Plan**, and a trip planned before loads from its saved copy, so a refresh never spends money.
+
+## How Stopwise picks a route
+
+1. **Get routes.** The Google Routes API runs Google's normal transit search plus bus-only, train-only and rail-only searches, then removes duplicates (12 routes in our test cases).
+2. **Check every minute.** Each minute you'd be walking or waiting becomes a point with a time. Google Places (New) is asked what's within 100 m and **open at that minute**. Event venues and similar places don't count, since you can't step into them.
+3. **Who competes (Stride's rule).** A route must leave within **10 minutes** of Google's route and have **fewer minutes outside with nothing open** than Google's.
+4. **Best balance wins.** Among those, the lowest score wins: minutes with nothing open, plus 1 point for every 5 minutes of extra trip time.
+
+## How PAN 2 is used
+
+For each walk, stop and get-off point on the recommended route:
+
+1. **Start from a real photo.** A recent check-in photo if there is one, otherwise Google Street View facing along the street, or a Google Maps photo of the stop.
+2. **Prompt only with facts.** The prompt is built from verified facts only: time, sunset, weather, what's open. It always uses the time-lapse form ("Time-lapse of this street from late afternoon into night. The sky turns fully dark…"), because we found a plain "make it night" keeps the daylight.
+3. **Generate.** FastPAN2 on Reactor makes a 10 s clip (about 4¢). The last frame is the image shown at your time.
+4. **Check.** Claude Haiku answers yes/no questions about the frames: night or day as expected, dry or wet as forecast, same place, no impossible vehicles. **Code decides pass or fail.** Misses found by a person are logged in `out/failures.jsonl`.
+
+Every image is labelled **"simulated"**. Each step has a **"How was this made?"** panel listing the photo source, the exact prompt and the facts used.
+
+## Test cases (saved, load instantly)
+
+| Trip | Leave | Google's pick | Stopwise's pick |
+|---|---|---|---|
+| 880 W Maude Ave, Sunnyvale → Santa Clara University | 7:00 PM | Bus 21 → Caltrain, 26 min, **9.9 min** outside with nothing open | Bus 21 straight through, 41 min, **1.5 min** |
+| Salesforce Tower → Macy's Union Square, SF | 9:00 PM | Bus 5, 12 min, **4.7 min** | Bus 14R, 11 min, **0.7 min** |
+| Salesforce Tower → Macy's Union Square, SF | 9:00 AM (Mon) | Bus 38R, 13 min, **1.8 min** | Bus 14R, 12 min, **0 min** |
+
+PAN 2 spend for everything built and tested today: **$1.80**.
+
+## What we tried and dropped
+
+- **Street-light counts.** We counted lamps in Street View photos with Claude. The same spot read 0 or 2 depending on which way the photo faced, and one photo read 2, 4 and 3 on three runs. That's not reliable enough to rank routes, so it's switched off (`LIGHT_PTS = 0`, `SHOW_LAMPS = false`). For lighting, check-ins and the PAN 2 night image are the honest sources.
+- **OpenStreetMap street lamps.** There were zero lamps mapped on our Sunnyvale route, and the public servers were overloaded.
+- **Asking PAN 2 for an arriving bus.** It drove a bus onto a train platform and parked a train in a plaza. Prompts no longer ask for vehicles.
+
+## Run it
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# .env (never committed):
+#   GOOGLE_MAPS_API_KEY=...   Routes API, Places API (New), Street View Static API, Maps JavaScript API
+#   REACTOR_API_KEY=...       FastPAN2 on Reactor
+#   ANTHROPIC_API_KEY=...     Claude Haiku, for the image checks
+.venv/bin/python server.py            # then open http://localhost:8030 and press Plan
+```
+
+Command line (no web page): `.venv/bin/python run_case.py --from="..." --to="..." --time=21:00 [--no-previews]`
+
+**Cost guards:**
+- PAN 2 spend is capped at **$5** in `out/spend.json`.
+- Paid Google Places searches are capped at 30 per run, and Street View lookups at 40 per run.
+- Every response is cached, so re-planning the same trip is free.
+
+## Code map
+
+| File | What it does |
+|---|---|
+| `server.py` | FastAPI: the page, `/api/run` (plan or load a saved trip), `/api/checkin`, `/media` (serves only `out/` and `cache/`) |
+| `run_case.py` | The pipeline: routes → open places → pick → steps → photos → PAN 2 → checks → report |
+| `wt/routes.py`, `wt/plan.py` | Google Routes, sampling each minute, minutes outside, Stride's rule |
+| `wt/places.py` | Google Places (New): what's open within 100 m at a given minute |
+| `wt/photo.py` | Street View and Google Maps photos |
+| `wt/scene.py` | Prompts built only from facts, with the "because" list shown in the app |
+| `wt/simulate.py`, `pan2.py` | FastPAN2 on Reactor (upload, generate, poll), spend ledger, Claude Haiku checks |
+| `wt/facts.py` | Open-Meteo weather, sunset and air quality |
+| `wt/checkin.py`, `checkin.py` | Check-ins: lighting, open, shelter and a photo. Valid for 7 days at the same time of day |
+| `wt/lights.py` | Street-light counting (built, tested, switched off; see above) |
+| `web/index.html` | The whole web app: one page, Google Maps JS, accessible (large text, 46 px targets, labels) |
+
+## Credits
+
+Stride (SearchHack, Nov 2026) for the route-comparison idea. PAN 2 by IFM, served by Reactor. Google Maps Platform, Open-Meteo, Claude (Anthropic).

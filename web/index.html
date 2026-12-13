@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stopwise</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root { --g: #c2410c; --w: #15803d; --stuck: #b91c1c; --ink: #111827; --muted: #374151; --bg: #f3f4f6; }
+  * { box-sizing: border-box; }
+  body { font: 17px/1.5 system-ui, -apple-system, sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 26px; margin: 0; } .tag { font-size: 18px; margin: 2px 0 14px; }
+  :focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+  form.trip { display: grid; grid-template-columns: 1fr 1fr 110px auto; gap: 8px; align-items: end; }
+  label { font-size: 14px; font-weight: 600; display: block; margin-bottom: 2px; }
+  input, select { font: inherit; padding: 10px; border: 2px solid #9ca3af; border-radius: 10px; width: 100%; min-height: 46px; }
+  button { font: inherit; font-weight: 600; min-height: 46px; padding: 10px 16px; border-radius: 10px; border: 0; cursor: pointer; background: var(--ink); color: #fff; }
+  button.alt { background: #fff; color: var(--ink); border: 2px solid var(--ink); }
+  #status { font-size: 16px; margin: 12px 0; min-height: 24px; font-weight: 600; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card { background: #fff; border-radius: 16px; padding: 14px 16px; border: 3px solid #d1d5db; text-align: left; color: var(--ink); font-weight: 400; min-height: 0; }
+  .card.on.g { border-color: var(--g); } .card.on.w { border-color: var(--w); }
+  .card .who { font-weight: 700; } .card.g .who { color: var(--g); } .card.w .who { color: var(--w); }
+  .card .mins { font-size: 30px; font-weight: 800; line-height: 1.1; margin-top: 4px; }
+  .card .out { margin-top: 6px; font-weight: 600; }
+  .card .why { margin-top: 6px; font-size: 15px; }
+  #map { height: 360px; border-radius: 16px; margin: 14px 0; }
+  ol.opts { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  button.opt { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; background: #fff; color: var(--ink); border: 2px solid #d1d5db; border-radius: 12px; text-align: left; font-weight: 400; }
+  button.opt.on { border: 3px solid var(--g); }
+  div.opt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 46px; padding: 10px 16px; background: #fff; border-radius: 12px; } div.opt.on.w { border: 3px solid var(--w); }
+  .opt .om { font-weight: 800; font-size: 19px; min-width: 70px; } .opt .ol { flex: 1; min-width: 160px; }
+  .opt.walk { border-style: dashed; } .opt.walk.on { border: 3px solid #6d28d9; } .otag.p { background: #ede9fe; color: #6d28d9; }
+  .otag { font-size: 14px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #ffedd5; color: var(--g); } .otag.w { background: #dcfce7; color: var(--w); }
+  p.when { margin: 4px 0 10px; font-size: 18px; }
+  .lt { display: block; font-size: 15px; font-weight: 600; color: #92400e; margin-top: 2px; } .card .lt { margin-top: 6px; }
+  .walkpanel { background: #f5f3ff; border: 2px solid #6d28d9; border-top: 0; border-radius: 0 0 12px 12px; padding: 4px 16px 10px; margin-top: -6px; } .walkpanel p { margin: 8px 0; }
+  h3.sub { font-size: 17px; margin: 16px 0 8px; }
+  .opt.alt.on { border: 3px solid #0369a1; } .otag.l { background: #fef3c7; color: #92400e; }
+  details.picked { margin-top: 18px; background: #fff; border-radius: 12px; padding: 10px 14px; } details.picked summary { font-weight: 700; cursor: pointer; min-height: 32px; }
+  .tw { overflow-x: auto; } details.picked table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  details.picked th, details.picked td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+  details.picked tr.google td { color: var(--g); } details.picked tr.pick td { color: var(--w); background: #f0fdf4; }
+  .altpanel { border-color: #0369a1; background: #f0f9ff; } .altpanel ol.tl { margin: 4px 0 6px; }
+  .linkbtn { background: none; color: var(--w); border: 0; padding: 0 4px; min-height: 0; text-decoration: underline; font-weight: 700; }
+  .zoomout { margin: 10px; min-height: 40px; padding: 8px 14px; background: #fff; color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  h2 { font-size: 20px; margin: 22px 0 8px; }
+  .step { background: #fff; border-radius: 16px; margin: 12px 0; overflow: hidden; }
+  .step .top { display: flex; gap: 12px; align-items: center; padding: 12px 14px; }
+  .num { flex: none; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 800; display: grid; place-items: center; background: var(--w); }
+  .step .time { font-size: 15px; font-weight: 600; color: var(--muted); } .step .what { font-size: 19px; font-weight: 700; }
+  .pic { position: relative; background: #000; }
+  .pic img, .pic video { width: 100%; display: block; }
+  .pic .lbl { position: absolute; left: 10px; top: 10px; background: #000c; color: #fff; font-size: 14px; padding: 4px 10px; border-radius: 8px; }
+  .status { padding: 12px 14px 0; font-size: 17px; font-weight: 600; }
+  .status.bad { color: var(--stuck); } .status.ok { color: var(--w); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 14px 14px; }
+  .row button { background: #fff; color: var(--ink); border: 2px solid #9ca3af; font-size: 15px; min-height: 42px; padding: 6px 12px; }
+  .row button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+  form.ci { display: none; gap: 12px; padding: 4px 14px 16px; } form.ci.show { display: grid; }
+  .vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+  fieldset.chips { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  fieldset.chips legend { font-weight: 700; padding: 0; margin-bottom: 6px; width: 100%; }
+  fieldset.chips label span { display: inline-block; min-height: 44px; line-height: 24px; padding: 9px 14px; border-radius: 999px; border: 2px solid #9ca3af; background: #fff; cursor: pointer; font-weight: 600; }
+  fieldset.chips input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+  fieldset.chips input:focus-visible + span, .vh:focus-visible + .cam, .ciact .cam:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .ciact { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .cam { display: inline-block; min-height: 46px; line-height: 26px; padding: 10px 16px; border-radius: 10px; border: 2px dashed var(--ink); font-weight: 700; cursor: pointer; background: #fff; }
+  .cipv { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
+  .ciact .send { margin-left: auto; background: var(--w); }
+  details.how { padding: 0 14px 12px; font-size: 14px; color: var(--muted); } details.how summary { cursor: pointer; }
+  details.how code { display: block; white-space: pre-wrap; background: #f3f4f6; padding: 8px; border-radius: 8px; }
+  ol.tl { list-style: none; padding: 0; margin: 0; background: #fff; border-radius: 16px; overflow: hidden; }
+  ol.tl > li { border-bottom: 1px solid #e5e7eb; } ol.tl > li:last-child { border-bottom: 0; }
+  li.ride { display: flex; gap: 12px; align-items: center; padding: 12px 14px; }
+  li.ride .ic { font-size: 22px; width: 30px; text-align: center; } .sm { font-size: 15px; color: var(--muted); }
+  .t { flex: none; width: 70px; font-size: 15px; font-weight: 600; color: var(--muted); }
+  .rowbtn { all: unset; box-sizing: border-box; display: flex; gap: 12px; align-items: center; width: 100%; padding: 12px 14px; cursor: pointer; min-height: 64px; }
+  .rowbtn:hover { background: #f9fafb; } .rowbtn:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
+  .rowbtn .body { flex: 1; } .rowbtn .st { display: block; font-size: 15px; font-weight: 600; }
+  .st.bad { color: var(--stuck); } .st.ok { color: var(--w); }
+  .thumb { width: 96px; height: 54px; object-fit: cover; border-radius: 8px; flex: none; }
+  .chev { flex: none; font-size: 14px; color: var(--muted); }
+  li.stepli.open { background: #f9fafb; } li.stepli .step { margin: 0 14px 14px; border: 1px solid #e5e7eb; }
+  .plain { background: #fff; border-radius: 16px; padding: 6px 16px; } .plain li { margin: 8px 0; }
+  .foot { font-size: 13px; color: var(--muted); margin-top: 24px; }
+  @media (max-width: 640px) { form.trip, .cards { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body><div class="wrap">
+<h1>Stopwise</h1>
+<p class="tag">Smarter stops, better waits.</p>
+
+<form class="trip" id="trip" aria-label="Plan a trip">
+  <div><label for="o">From</label><input id="o" name="origin" value="880 W Maude Ave, Sunnyvale, CA 94085"></div>
+  <div><label for="d">To</label><input id="d" name="destination" value="Santa Clara University, Santa Clara, CA"></div>
+  <div><label for="t">Leave at</label><input id="t" name="time" value="19:00"></div>
+  <button>Plan</button>
+</form>
+<div id="status" role="status" aria-live="polite"></div>
+<main id="out"></main>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const media = p => `/media?path=${encodeURIComponent(p)}`;
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const R = n => Math.round(n);
+let rep = null, focus = 'pick', map = null, views = {}, gopt = 0, showWalk = false, alt = null;
+
+async function run(extra = {}) {
+  const f = new FormData($('#trip'));
+  $('#status').textContent = extra.force ? 'Updating with your check-in…' : 'Finding your route and showing each step at your time… A new trip takes about 2–3 minutes the first time; after that it opens instantly.';
+  const r = await fetch('/api/run', {method: 'POST', headers: {'content-type': 'application/json'},
+    body: JSON.stringify({origin: f.get('origin'), destination: f.get('destination'), time: f.get('time'), mode: 'transit', ...extra})}).then(r => r.json());
+  if (!r.ok) { $('#status').textContent = 'Sorry, that trip could not be planned. Try another address or time.'; console.log(r.log); return; }
+  $('#status').textContent = '';
+  rep = r.report; views = {}; openRow = null;
+  render();
+}
+$('#trip').onsubmit = e => { e.preventDefault(); focus = 'pick'; showWalk = false; gopt = 0; alt = null; run(); };
+
+// a step is "bad" if you'd be outside with nothing open within 100 m (always said in words, not just colour)
+const bad = s => s.stuck_min > 0 || (!s.minutes && !s.open_within_100);
+const icon = v => /RAIL|TRAIN|SUBWAY/.test(v || '') ? '🚆' : '🚌';
+const legs = r => r.segments.filter(s => s.kind === 'ride').map(s => `${icon(s.vehicle)} ${/RAIL|TRAIN/.test(s.vehicle || '') ? 'Caltrain' : 'Bus ' + esc(s.line)}`).join(' → ') || '🚶 Walk';
+
+function render() {
+  const g = rep.routes.google, w = rep.routes.pick, on = rep.one_number;
+  const o = [];
+  const day = new Date(rep.case.depart.slice(0, 19)).toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'});
+  // Weather and light at the start of the trip, from the first step's Open-Meteo forecast.
+  const f = (w.stretches[0] || {}).facts;
+  const wx = f ? ` · ${f.raining ? '🌧️ Rain' : f.sky === 'clear' ? (f.dark ? '🌙 Clear' : '☀️ Clear') : '☁️ ' + esc(f.sky[0].toUpperCase() + f.sky.slice(1))}, ${Math.round(f.temp_c * 9 / 5 + 32)}°F`
+    + `${f.rain_pct ? ` · rain chance ${f.rain_pct}%` : ''}${f.aqi != null ? ` · Air quality ${f.aqi} (${aqiWord(f.aqi)})` : ''}`
+    + ` · ${f.dark ? 'dark' : 'daylight'} (sunset ${to12(f.sunset)})` : '';
+  o.push(`<p class="when"><b>${day}</b>${wx}</p>`);
+  o.push(`<div class="cards" role="group" aria-label="Choose a route">
+    <button class="card g ${focus === 'google' ? 'on' : ''}" data-role="google" aria-pressed="${focus === 'google'}">
+      <div class="who">Google’s pick</div><div class="mins">${g.minutes} min</div><div>${g.leave} → ${g.arrive}</div><div>${legs(g)}</div>
+      <div class="out">${R(g.stuck_outside_min)} min outside with nothing open</div>${perSpot(g)}</button>
+    <button class="card w ${focus === 'pick' ? 'on' : ''}" data-role="pick" aria-pressed="${focus === 'pick'}">
+      <div class="who">Stopwise · recommended</div><div class="mins">${w.minutes} min</div><div>${w.leave} → ${w.arrive}</div><div>${legs(w)}</div>
+      <div class="out">${R(w.stuck_outside_min)} min outside with nothing open</div>${perSpot(w)}
+      <div class="why">${w.same_as_google ? 'Google’s route is already the best one.' : `${R(on.fewer_min_stuck_outside)} fewer minutes outside, same departure.`}</div></button>
+  </div>`);
+  o.push(`<div id="map" role="img" aria-label="Map of the ${focus === 'google' ? 'Google' : 'Stopwise'} route"></div>`);
+  if (focus === 'google') {
+    // Google's own top result first (that's the route on Google's card), then the rest by arrival.
+    const opts = (rep.google_options || [g]).slice().sort((a, b) => (b.is_google_first ? 1 : 0) - (a.is_google_first ? 1 : 0)), sel = opts[gopt] || g;
+    o.push(`<h2>Google's options</h2><ol class="opts" aria-label="Google route options">${opts.map((x, k) => {
+      const ours = x.leave === w.leave && x.arrive === w.arrive && x.legs === w.legs && !w.same_as_google;
+      return `<li><button class="opt ${k === gopt ? 'on' : ''}" data-opt="${k}" aria-pressed="${k === gopt}">
+        <span class="om">${x.minutes} min</span><span class="ot">${x.leave} → ${x.arrive}</span>
+        <span class="ol">${legs(x)}</span>${x.is_google_first ? '<span class="otag">Google’s pick</span>' : ''}${ours ? '<span class="otag w">Stopwise pick</span>' : ''}</button></li>`;
+    }).join('')}</ol>`);
+    o.push(`<h2>Route</h2>`);
+    o.push(plainTimeline(sel));
+  } else {
+    o.push(`<h2>Stopwise's route</h2><ol class="opts" aria-label="Stopwise route"><li><div class="opt on w">
+        <span class="om">${w.minutes} min</span><span class="ot">${w.leave} → ${w.arrive}</span>
+        <span class="ol">${legs(w)}</span><span class="otag w">${w.same_as_google ? 'Same as Google' : R(on.fewer_min_stuck_outside) + ' fewer min outside'}</span></div></li></ol>`);
+    // A walking option is the same walk as "Walk instead": show it once, there, with its tag.
+    const isWalk = x => !x.segments.some(sg => sg.kind === 'ride');
+    const walkLit = (rep.others || []).some(x => isWalk(x) && x.best_lit);
+    const others = (rep.others || []).filter(x => !(isWalk(x) && rep.walk));
+    if (others.length) o.push(`<h3 class="sub">Other good options</h3><ol class="opts" aria-label="Other good options">${others.map((x, k) =>
+      `<li><button class="opt alt ${alt === k ? 'on' : ''}" data-alt="${k}" aria-pressed="${alt === k}">
+        <span class="om">${x.minutes} min</span><span class="ot">${x.leave} → ${x.arrive}</span><span class="ol">${legs(x)}
+        <span class="sm" style="display:block">${R(x.stuck_outside_min)} min outside with nothing open${SHOW_LAMPS && x.lights && x.lights.counted ? ` · 💡 about ${Math.round(x.lights.total / x.lights.counted)} lights per spot` : ''}</span></span>
+        ${SHOW_LAMPS && x.best_lit ? '<span class="otag l">💡 Best lit</span>' : ''}<span class="chev" aria-hidden="true">${alt === k ? '▲' : '▼'}</span></button>
+        </li>`).join('')}</ol>`);
+    const wk = rep.walk;
+    if (wk) o.push(`<ol class="opts" aria-label="Walking instead"><li><button class="opt walk ${showWalk ? 'on' : ''}" data-walk aria-pressed="${showWalk}">
+        <span class="om">${dur(wk.minutes)}</span><span class="ot">${wk.leave} → ${wk.arrive}</span>
+        <span class="ol">🚶 Walk instead${wk.stuck_outside_min == null ? '' : ` · ${R(wk.stuck_outside_min)} min outside with nothing open`}</span>
+        ${SHOW_LAMPS && walkLit ? '<span class="otag l">💡 Best lit</span>' : ''}<span class="chev" aria-hidden="true">${showWalk ? '▲' : '▼'}</span></button>
+</li></ol>`);
+    const pickedAlt = alt !== null ? others[alt] : null;
+    if (pickedAlt || (showWalk && wk)) {
+      const x = pickedAlt || wk;
+      o.push(`<h2>Your route: ${pickedAlt ? legs(x) : '🚶 Walk'} · ${dur(x.minutes)}</h2>
+        <p style="margin:-4px 0 10px">${R(x.stuck_outside_min) ?? '—'} min outside with nothing open. Shown in ${pickedAlt ? 'blue' : 'purple'} on the map.
+        Images at your time are made for the recommended route only. <button class="linkbtn" data-back>Back to recommended route</button></p>`);
+      o.push(pickedAlt ? plainTimeline(x) : walkTimeline(x));
+    } else {
+      o.push(`<h2>Your route</h2><p style="margin:-4px 0 10px">Tap a walk or a stop to see it at the time you'll be there.</p>`);
+      o.push(timeline(w));
+    }
+  }
+  o.push(`<p class="foot">Images are simulated by PAN 2 from a real photo of each spot. Not live footage, not safety advice.
+    Routes: Google · Opening hours: Google Places · Weather: Open-Meteo.</p>`);
+  $('#out').innerHTML = o.join('');
+  wire(); draw();
+}
+
+// Google's route in the same trip-list layout, but plain: no images, no PAN 2.
+function plainTimeline(r) {
+  const row = (t, ic, title, sub) => `<li class="ride"><span class="t">${t}</span><span class="ic" aria-hidden="true">${ic}</span>
+    <div><b>${title}</b>${sub ? `<div class="sm">${sub}</div>` : ''}</div></li>`;
+  const rows = r.segments.map((sg, k) => {
+    if (sg.kind === 'walk') {
+      if (sg.minutes < 1) return '';
+      const next = r.segments[k + 1];
+      return row(sg.start, '🚶', `Walk · ${sg.minutes} min`, next ? `to ${esc(next.from || next.stop || '')}` : 'to your destination');
+    }
+    if (sg.kind === 'wait') return row(sg.start, '⏱️', `Wait · ${sg.minutes} min`, `at ${esc(sg.stop)}`);
+    return row(sg.start, icon(sg.vehicle), `${/RAIL|TRAIN/.test(sg.vehicle || '') ? 'Caltrain' : 'Bus ' + esc(sg.line)} · ${sg.minutes} min`,
+      `${esc(sg.from)} → ${esc(sg.to)}`);
+  });
+  rows.push(row(r.arrive, '📍', 'Arrive', ''));
+  return `<ol class="tl">${rows.join('')}</ol>`;
+}
+
+let openRow = null, thanks = null;   // which step is expanded
+
+// The route as a trip list. Walks, waits and stops are tappable rows that open their image; rides are plain rows.
+function timeline(r) {
+  const steps = r.stretches, used = new Set(), rows = [];
+  const take = (kind, time) => { const i = steps.findIndex((s, j) => !used.has(j) && s.kind === kind && s.time === time);
+    if (i >= 0) { used.add(i); rows.push(stepRow(steps[i], i)); } };
+  r.segments.forEach((sg, k) => {
+    if (sg.kind === 'walk') {
+      // a long walk is one step per street: show them all, in order
+      const mine = steps.map((s, j) => [s, j]).filter(([s, j]) => !used.has(j) && s.kind === 'walk' && s.seg === k);
+      if (mine.length) mine.forEach(([s, j]) => { used.add(j); rows.push(stepRow(s, j)); });
+      else take('walk', sg.start);
+    }
+    else if (sg.kind === 'wait') take('wait', sg.start);
+    else if (sg.kind === 'ride') {
+      if (!(k && r.segments[k - 1].kind === 'wait')) take('board', sg.start);
+      rows.push(`<li class="ride"><span class="t">${sg.start}</span><span class="ic" aria-hidden="true">${icon(sg.vehicle)}</span>
+        <div><b>${/RAIL|TRAIN/.test(sg.vehicle || '') ? 'Caltrain' : 'Bus ' + esc(sg.line)}</b> · ${sg.minutes} min<div class="sm">${esc(sg.from)} → ${esc(sg.to)}</div></div></li>`);
+      take('alight', sg.end);
+    }
+  });
+  steps.forEach((s, i) => { if (!used.has(i)) rows.push(stepRow(s, i)); });   // anything not matched still shows
+  rows.push(`<li class="ride"><span class="t">${r.arrive}</span><span class="ic" aria-hidden="true">📍</span><div><b>Arrive</b></div></li>`);
+  return `<ol class="tl">${rows.join('')}</ol>`;
+}
+
+function stepRow(s, i) {
+  const c = s.clip, isOpen = openRow === i;
+  const what = s.label.replace('Walking along', 'Walk along').replace('Waiting at', 'Wait at');
+  const near = s.suggest[0];
+  const status = bad(s) ? `Nothing open nearby${s.stuck_min > 0 ? ` · ${s.stuck_min} min outside` : ''}`
+    : near ? `${esc(near.name)} open until ${near.open_until || '—'} · ${near.walk_min} min walk` : 'Something open nearby';
+  const thumb = c ? media(c.folder + '/last_frame.png') : s.photo ? media(s.photo.path) : null;
+  return `<li class="stepli ${isOpen ? 'open' : ''}" id="spot${i}">
+    <button class="rowbtn" data-row="${i}" aria-expanded="${isOpen}" aria-controls="panel${i}">
+      <span class="t">${s.time}</span>
+      <span class="num" style="background:${bad(s) ? 'var(--stuck)' : 'var(--w)'}" aria-hidden="true">${i + 1}</span>
+      <span class="body"><b>${esc(what)}</b>${s.minutes ? ` · ${R(s.minutes) || 1} min` : ''}
+        <span class="st ${bad(s) ? 'bad' : 'ok'}">● ${status}</span>${lamp(s.lights)}</span>
+      ${thumb ? `<img class="thumb" src="${thumb}" alt="">` : ''}
+      <span class="chev" aria-hidden="true">${isOpen ? '▲' : '▼'}</span>
+    </button>
+    ${isOpen ? `<div id="panel${i}">${step(s, i)}</div>` : ''}
+  </li>`;
+}
+
+function step(s, i) {
+  const c = s.clip, key = 'v' + i, v = views[key] || 'sim';
+  const what = s.label.replace('Walking along', 'Walk along').replace('Waiting at', 'Wait at');
+  let pic;
+  if (v === 'mine' && s.checkin_photo) pic = `<img src="${media(s.checkin_photo)}" alt="Check-in photo of ${esc(s.where)}"><span class="lbl">Check-in photo</span>`;
+  else if (c && v === 'sim') pic = `<img src="${media(c.folder + '/last_frame.png')}" alt="${esc(what)} at ${s.time}, simulated"><span class="lbl">${s.time} · simulated</span>`;
+  else if (c && v === 'play') pic = `<video src="${media(c.folder + '/output.mp4')}" autoplay muted playsinline controls aria-label="Time-lapse to ${s.time}"></video><span class="lbl">Time-lapse to ${s.time} · simulated</span>`;
+  else if (s.photo) pic = `<img src="${media(s.photo.path)}" alt="Real photo of ${esc(s.where)}"><span class="lbl">Real photo${c ? '' : ' (preview not available)'}</span>`;
+  else pic = '';
+  const near = s.suggest[0];
+  const status = bad(s) ? `Nothing open nearby${s.stuck_min > 0 ? ` · ${s.stuck_min} min outside` : ''}`
+    : near ? `${esc(near.name)} is open${near.open_until ? ' until ' + near.open_until : ''} · ${near.walk_min} min walk` : 'Something open nearby';
+  const ci = Object.entries(s.checkins.answers).map(([k, x]) => `${k === 'lit' ? 'Lighting' : k === 'open' ? 'Open' : 'Shelter'}: ${esc(x.value)}`).join(' · ');
+  const last = Object.values(s.checkins.answers).map(x => x.sent).filter(Boolean).sort().at(-1);   // newest check-in
+  const more = s.suggest.slice(1).map(x => `${esc(x.name)} (until ${x.open_until || '—'}, ${x.walk_min} min)`).join(' · ');
+  return `<section class="step" aria-label="${esc(what)} at ${s.time}">
+    <div class="pic">${pic}</div>
+    ${more ? `<div class="status" style="font-weight:400">Also open nearby: ${more}</div>` : ''}
+    ${thanks === i ? `<div class="status ok" role="status">✓ Thanks, your check-in is added.</div>` : ''}
+    ${ci ? `<div class="status" style="font-weight:400">${last ? `Checked in ${ago(last)}` : 'Checked in'}${s.checkins.count > 1 ? ` (${s.checkins.count} check-ins)` : ''}: ${ci}</div>` : ''}
+    <div class="row">
+      ${c ? `<button data-view="${key}:sim" aria-pressed="${v === 'sim'}">At ${s.time}</button>
+             <button data-view="${key}:play" aria-pressed="${v === 'play'}">▶ Time-lapse</button>
+             ${s.photo ? `<button data-view="${key}:real" aria-pressed="${v === 'real'}">Real photo</button>` : ''}` : ''}
+      ${s.checkin_photo ? `<button data-view="${key}:mine" aria-pressed="${v === 'mine'}">Check-in photo</button>` : ''}
+      <button data-ci="${i}" aria-expanded="false" aria-controls="ci${i}">Check in here</button>
+    </div>
+    <form class="ci" id="ci${i}" data-step="${i}" data-where="${esc(s.where)}" data-time="${to24(s.time)}" aria-label="Check in at ${esc(s.where)}">
+      ${chips(i, 'lit', 'Lighting', [['bright', '☀️ Bright'], ['dim', '🌗 Dim'], ['dark', '🌑 Dark']])}
+      ${chips(i, 'open', 'Anything open?', [['yes', '🏪 Yes'], ['no', '🚫 No']])}
+      ${chips(i, 'shelter', 'Shelter', [['covered', '⛱️ Covered'], ['seating only', '🪑 Seat only'], ['none', 'None']])}
+      <div class="ciact">
+        <label class="cam" for="ph${i}">📷 Add photo</label>
+        <input id="ph${i}" class="vh" type="file" name="photo" accept="image/*" capture="environment">
+        <img class="cipv" id="pv${i}" alt="Your photo" hidden>
+        <button class="send">Send</button>
+      </div>
+    </form>
+    ${s.prompt ? `<details class="how"><summary>How was this made?</summary>
+      Started from: ${s.photo ? esc(s.photo.source) : 'no photo'}. PAN 2 moved it to ${s.time} using only these facts:
+      <ul>${s.because.map(b => `<li>${esc(b)}</li>`).join('')}</ul><code>${esc(s.prompt)}</code>
+      ${c ? `Automatic checks: ${c.passed} passed.` : ''}
+      ${SHOW_LAMPS && s.lights && s.lights.street_lights != null ? `<p>Street lights: ${s.lights.street_lights}, ${esc(s.lights.source)}. A daytime photo shows the lamps that are there, not whether each one works tonight.</p>` : ''}</details>` : ''}
+  </section>`;
+}
+
+function wire() {
+  document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => { focus = b.dataset.role; openRow = null; gopt = 0; render(); });
+  document.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => { gopt = +b.dataset.opt; render(); });
+  document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { alt = null; showWalk = false; render(); });
+  document.querySelectorAll('[data-alt]').forEach(b => b.onclick = () => { const k = +b.dataset.alt; alt = alt === k ? null : k; showWalk = false; render();
+  });
+  document.querySelectorAll('[data-walk]').forEach(b => b.onclick = () => { showWalk = !showWalk; alt = null; render();
+  });
+  document.querySelectorAll('[data-row]').forEach(b => b.onclick = () => { const i = +b.dataset.row;
+    openRow = openRow === i ? null : i; thanks = null; render(); document.getElementById('spot' + i)?.scrollIntoView({block: 'start', behavior: 'smooth'}); });
+  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { const [k, v] = b.dataset.view.split(':'); views[k] = v; render();
+    document.getElementById('spot' + k.slice(1))?.scrollIntoView({block: 'nearest'}); });
+  document.querySelectorAll('[data-ci]').forEach(b => b.onclick = () => { const f = $('#ci' + b.dataset.ci); f.classList.toggle('show');
+    b.setAttribute('aria-expanded', f.classList.contains('show')); });
+  document.querySelectorAll('form.ci input[type=file]').forEach(inp => inp.onchange = () => {
+    const f = inp.files[0], pv = inp.form.querySelector('.cipv');
+    if (f) { pv.src = URL.createObjectURL(f); pv.hidden = false; inp.form.querySelector('.cam').textContent = '📷 Change photo'; } });
+  document.querySelectorAll('form.ci').forEach(f => f.onsubmit = async e => {
+    e.preventDefault();
+    const d = new FormData(f), body = {spot: f.dataset.where, at: f.dataset.time};
+    for (const k of ['lit', 'open', 'shelter']) if (d.get(k)) body[k] = d.get(k);
+    const file = d.get('photo');
+    if (file && file.size) { body.photo_name = file.name;
+      body.photo_b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(file); }); }
+    if (!body.lit && !body.open && !body.shelter && !body.photo_b64) { f.querySelector('.send').textContent = 'Pick an answer or add a photo'; return; }
+    f.querySelector('.send').textContent = 'Sending…';
+    const r = await fetch('/api/checkin', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)}).then(r => r.json()).catch(() => ({}));
+    if (!r.ok) { f.querySelector('.send').textContent = 'Could not send. Try again'; return; }
+    // Show it on the step right away. No re-plan, no cost.
+    const st = rep.routes[focus === 'google' ? 'google' : 'pick'].stretches[+f.dataset.step];
+    st.checkins = st.checkins || {count: 0, answers: {}}; st.checkins.count++;
+    for (const [k, v] of Object.entries(r.answers || {})) st.checkins.answers[k] = {value: v, demo: true, sent: r.sent};
+    if (r.photo) { st.checkin_photo = r.photo; views['v' + f.dataset.step] = 'mine'; }
+    thanks = +f.dataset.step; render();
+  });
+}
+
+// One tap per answer: radio buttons that look like chips (keyboard and screen-reader friendly).
+const chips = (i, name, label, opts) => `<fieldset class="chips"><legend>${label}</legend>${opts.map(([v, t]) =>
+  `<label><input type="radio" class="vh" name="${name}" value="${v}"><span>${t}</span></label>`).join('')}</fieldset>`;
+
+// US AQI bands (EPA).
+// Street lights, counted in real Street View photos (never in the simulated images). Shown only when some were seen.
+const SHOW_LAMPS = false;   // lamp counts from photos weren't repeatable enough to show (verified Dec 13)
+const lamp = l => !SHOW_LAMPS ? '' : l && l.street_lights > 0 ? `<span class="lt">💡 ${l.street_lights} street light${l.street_lights > 1 ? 's' : ''}${l.shop_lighting === 'lots' ? ' · shops lit' : ''}</span>` : '';
+const perSpot = r => !SHOW_LAMPS ? '' : r.lights && r.lights.counted ? `<div class="lt">💡 About ${Math.round(r.lights.total / r.lights.counted)} street lights per walk or stop</div>` : '';
+const streetList = st => { const u = st.filter((x, i) => x && st.indexOf(x) === i);
+  return u.length > 6 ? `${u.slice(0, 3).map(esc).join(' → ')} → … → ${u.slice(-2).map(esc).join(' → ')} (${u.length} streets)` : u.map(esc).join(' → '); };
+// Stride's decision, out in the open: every route compared against the rule.
+function howPicked(c) {
+  const g = rep.routes.google, gl = g.lights && g.lights.counted ? (g.lights.total / g.lights.counted).toFixed(1) : '—';
+  const name = x => esc(x.legs.replace(/walk \d+ min → |→ walk \d+ min$/g, '').replace(/\(\d+ min\)/g, '').replace(/^walk (\d+) min$/, 'Walk $1 min'));
+  const rows = c.routes.map(x => `<tr class="${x.role}"><td>${x.leave}</td><td>${name(x)}</td><td>${x.minutes} min</td>
+    <td>${R(x.stuck)} min</td><td>${x.role === 'google' ? gl : x.lights ?? '—'}</td><td>${x.score ? x.score.total : '—'}</td>
+    <td>${x.role === 'google' ? 'Google’s route' : x.role === 'pick' ? '<b>✓ Picked</b>' : !x.same_start ? `Leaves ${x.leave}: not within ${c.same_start_min} min` : !x.fewer_than_google ? 'Not fewer min outside than Google' : x.score ? 'Runner-up' : 'Qualifies; more min outside than the top 4'}</td></tr>`).join('');
+  return `<details class="how picked"><summary>How Stopwise picked (${c.routes.length} routes compared)</summary>
+    <p><b>1. Who competes</b> (Stride's rule): leaves within ${c.same_start_min} minutes of Google's route, with fewer minutes outside with nothing open.</p>
+    <p><b>2. Best balance wins</b>, lowest score: minutes outside with nothing open${c.dark ? ' + 1 point for each street light per spot fewer than the best-lit route' : ''} + 1 point for every 5 minutes longer than the fastest.${c.dark ? '' : ' Street lights are not counted in daylight.'}</p>
+    <div class="tw"><table><thead><tr><th>Leaves</th><th>Route</th><th>Trip</th><th>Outside, nothing open</th><th>💡 Lights per spot</th><th>Score</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+}
+// "just now", "5 min ago", "2 h ago", "3 days ago"
+const ago = iso => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+// The walk, street by street, in the trip-list style.
+const walkTimeline = wk => !(wk.by_street || []).length ? plainTimeline(wk) : `<ol class="tl">${wk.by_street.map(x =>
+  `<li class="ride"><span class="t">${x.start}</span><span class="ic" aria-hidden="true">🚶</span><div><b>Walk along ${esc(x.street)}</b> · ${R(x.minutes) || 1} min
+   <span class="st ${x.stuck_min > 0 ? 'bad' : 'ok'}" style="display:block">● ${x.stuck_min > 0 ? `Nothing open nearby · ${x.stuck_min} min outside` : 'Something open nearby'}</span></div></li>`).join('')}
+  <li class="ride"><span class="t">${wk.arrive}</span><span class="ic" aria-hidden="true">📍</span><div><b>Arrive</b></div></li></ol>`;
+const dur = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+const aqiWord = a => a <= 50 ? 'good' : a <= 100 ? 'moderate' : a <= 150 ? 'unhealthy for sensitive groups' : a <= 200 ? 'unhealthy' : a <= 300 ? 'very unhealthy' : 'hazardous';
+
+function to12(hm) { const [h, m] = hm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; }
+
+function to24(s) { const m = s.match(/(\d+):(\d+) ?([AP]M)/); if (!m) return s;
+  let h = +m[1] % 12; if (m[3] === 'PM') h += 12; return `${String(h).padStart(2, '0')}:${m[2]}`; }
+
+function drawRoute(r, color, weight, opacity, layer) {
+  const pts = [];
+  for (const s of r.segments) {
+    if (!s.coords.length) continue;
+    pts.push(...s.coords);
+    L.polyline(s.coords, {color: '#fff', weight: weight + 5, opacity}).addTo(layer);
+    L.polyline(s.coords, {color, weight, opacity, dashArray: s.kind === 'walk' ? '2 10' : null, lineCap: 'round'})
+      .bindTooltip(s.kind === 'ride' ? `${esc(s.line)}: ${esc(s.from)} → ${esc(s.to)}, ${s.start}` : s.kind === 'walk' ? `Walk ${s.minutes} min from ${s.start}` : `Wait ${s.minutes} min`).addTo(layer);
+  }
+  return pts;
+}
+
+const gRoute = () => (rep.google_options || []).slice().sort((a, b) => (b.is_google_first ? 1 : 0) - (a.is_google_first ? 1 : 0))[gopt] || rep.routes.google;
+
+function drawLeaflet() {
+  if (map && map.remove) map.remove();
+  $('#map').innerHTML = '';
+  map = L.map('map', {scrollWheelZoom: false});
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom: 16, attribution: 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap'}).addTo(map);
+  const layer = L.layerGroup().addTo(map);
+  const g = rep.routes.google, w = rep.routes.pick, r = focus === 'google' ? gRoute() : rep.routes[focus];
+  const other = focus === 'google' ? w : g;
+  if (other) drawRoute(other, focus === 'google' ? css('--w') : css('--g'), 4, .45, layer);
+  const pts = drawRoute(r, focus === 'google' ? css('--g') : css('--w'), 7, 1, layer);
+  if (alt !== null && rep.others && rep.others[alt] && focus === 'pick') pts.splice(0, pts.length, ...drawRoute(rep.others[alt], '#0369a1', 7, 1, layer));
+  if (showWalk && rep.walk && focus === 'pick') pts.splice(0, pts.length, ...drawRoute(rep.walk, '#7c3aed', 7, 1, layer));
+  if (focus === 'pick') for (const p of r.points) if (p.stuck)
+    L.circleMarker([p.lat, p.lng], {radius: 4, color: css('--stuck'), weight: 1, fillColor: css('--stuck'), fillOpacity: .9}).bindTooltip(`${p.t}: nothing open within 100 m`).addTo(layer);
+  if (focus === 'pick') for (const pl of r.open_places)
+    L.circleMarker([pl.lat, pl.lng], {radius: 7, color: css('--w'), weight: 3, fillColor: '#fff', fillOpacity: 1})
+      .bindPopup(`<b>${esc(pl.name)}</b><br>${esc(pl.type)}${pl.open_until ? `, open until ${pl.open_until}` : ''}`).addTo(layer);
+  r.stretches.forEach((s, i) => L.marker([s.lat, s.lng], {icon: L.divIcon({className: '', html: `<div class="num" style="box-shadow:0 0 0 3px #fff;background:${bad(s) ? 'var(--stuck)' : 'var(--w)'}">${i + 1}</div>`, iconSize: [26, 26], iconAnchor: [13, 13]})})
+    .bindTooltip(`${i + 1}. ${esc(s.label)}, ${s.time}`).on('click', () => { openRow = i; render(); document.getElementById('spot' + i)?.scrollIntoView({behavior: 'smooth'}); }).addTo(layer));
+  if (pts.length) {
+    const ab = (p, letter, t) => L.marker(p, {title: t, zIndexOffset: 1000, icon: L.divIcon({className: '', iconSize: [28, 28],
+      html: `<div style="width:28px;height:28px;border-radius:50%;background:#111827;color:#fff;border:3px solid #fff;font-weight:800;display:grid;place-items:center">${letter}</div>`})})
+      .on('click', () => map.setView(p, 18)).addTo(layer);
+    ab(pts[0], 'A', `A: start, ${r.leave}`); ab(pts.at(-1), 'B', `B: arrive, ${r.arrive}`);
+    map.fitBounds(pts, {padding: [24, 24]});
+  }
+}
+
+// ---- Google Maps (preferred). Falls back to Leaflet if the key can't load Maps JavaScript API.
+let gmState = 'loading';   // loading | ok | failed
+window.gm_authFailure = () => { gmState = 'auth'; console.warn('Google Maps refused this key'); if (rep) drawLeaflet(); };
+(function loadGoogle() {
+  const k = '__GMAPS_KEY__';
+  if (!k || k.startsWith('__')) { gmState = 'failed'; return; }
+  window.gmReady = () => { if (gmState === 'auth') return; gmState = 'ok'; if (rep) draw(); };
+  const sc = document.createElement('script');
+  sc.src = `https://maps.googleapis.com/maps/api/js?key=${k}&callback=gmReady&loading=async`;
+  sc.onerror = () => { gmState = 'failed'; if (rep) drawLeaflet(); };
+  document.head.appendChild(sc);
+  setTimeout(() => { if (gmState === 'loading') { gmState = 'failed'; if (rep) drawLeaflet(); } }, 20000);
+})();
+
+function draw() {
+  if (gmState === 'failed' || gmState === 'auth') return drawLeaflet();
+  if (gmState !== 'ok') return;          // gmReady will call draw()
+  if (map && map.remove) { map.remove(); $('#map').className = ''; }
+  const G = google.maps, el = $('#map');
+  map = new G.Map(el, {mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: false,
+    styles: [{featureType: 'poi.business', stylers: [{visibility: 'off'}]}, {featureType: 'transit', elementType: 'labels.icon', stylers: [{visibility: 'simplified'}]}]});
+  const g = rep.routes.google, w = rep.routes.pick, r = focus === 'google' ? gRoute() : rep.routes[focus];
+  const other = focus === 'google' ? w : g, bounds = new G.LatLngBounds();
+  const ll = c => ({lat: c[0], lng: c[1]});
+  // The route you selected below (walk or another option) becomes the map's main route; the rest fades.
+  const sel = focus === 'pick' ? (showWalk && rep.walk ? rep.walk : alt !== null && rep.others ? rep.others[alt] : null) : null;
+  const selColor = sel === rep.walk ? '#7c3aed' : '#0369a1', main = sel || r;
+  const line = (rt, color, weight, opacity, z, solid) => rt.segments.forEach(s => {
+    if (!s.coords.length) return;
+    const path = s.coords.map(ll);
+    if (s.kind === 'walk' && !solid) new G.Polyline({map, path, strokeOpacity: 0, zIndex: z,
+      icons: [{icon: {path: G.SymbolPath.CIRCLE, scale: weight / 2.4, fillColor: color, fillOpacity: opacity, strokeOpacity: 0}, offset: '0', repeat: `${weight * 2}px`}]});
+    else new G.Polyline({map, path, strokeColor: color, strokeWeight: weight, strokeOpacity: opacity, zIndex: z});
+    if (rt === main) path.forEach(p => bounds.extend(p));
+  });
+  if (sel) {
+    line(r, css('--w'), 4, .3, 1);                    // Stopwise's route, faded
+    line(sel, '#fff', 11, 1, 2, true);                // white casing so the selected route stands out
+    line(sel, selColor, 7, 1, 3, true);
+  } else {
+    if (other && !(focus === 'pick' && w.same_as_google)) line(other, focus === 'google' ? css('--w') : css('--g'), 4, .45, 1);
+    line(r, focus === 'google' ? css('--g') : css('--w'), 7, 1, 2);
+  }
+  const dot = (p, color, scale, fill, title, z) => new G.Marker({map, position: p, title, zIndex: z,
+    icon: {path: G.SymbolPath.CIRCLE, scale, fillColor: fill, fillOpacity: 1, strokeColor: color, strokeWeight: 2}});
+  if (focus === 'pick' && !sel) {
+    r.points.filter(p => p.stuck).forEach(p => dot(ll([p.lat, p.lng]), css('--stuck'), 3.5, css('--stuck'), `${p.t}: nothing open within 100 m`, 3));
+    [...r.open_places, ...r.stretches.flatMap(x => x.suggest)].forEach(pl => dot(ll([pl.lat, pl.lng]), css('--w'), 6, '#fff', `${pl.name}${pl.open_until ? ', open until ' + pl.open_until : ''}`, 4));
+    r.stretches.forEach((s, i) => {
+      const m = new G.Marker({map, position: ll([s.lat, s.lng]), zIndex: 10, title: `${i + 1}. ${s.label}, ${s.time}`,
+        label: {text: String(i + 1), color: '#fff', fontWeight: '700'},
+        icon: {path: G.SymbolPath.CIRCLE, scale: 12, fillColor: bad(s) ? css('--stuck') : css('--w'), fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3}});
+      m.addListener('click', () => { openRow = i; render(); document.getElementById('spot' + i)?.scrollIntoView({behavior: 'smooth'}); });
+    });
+  }
+  const segs = main.segments.filter(s => s.coords.length);
+  if (segs.length) {
+    const start = ll(segs[0].coords[0]), end = ll(segs.at(-1).coords.at(-1));
+    // A = start, B = end. Tap one to zoom right in on it; "Whole route" zooms back out.
+    const out = document.createElement('button'); out.className = 'zoomout'; out.textContent = 'Whole route'; out.hidden = true;
+    out.onclick = () => { map.fitBounds(bounds, 30); out.hidden = true; };
+    map.controls[G.ControlPosition.TOP_RIGHT].push(out);
+    const pin = (p, letter, t) => new G.Marker({map, position: p, zIndex: 20, title: t,
+      label: {text: letter, color: '#fff', fontWeight: '800', fontSize: '15px'},
+      icon: {path: G.SymbolPath.CIRCLE, scale: 13, fillColor: '#111827', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3}})
+      .addListener('click', () => { map.panTo(p); map.setZoom(18); out.hidden = false; });
+    pin(start, 'A', `A: start, ${main.leave}`); pin(end, 'B', `B: arrive, ${main.arrive}`);
+    map.fitBounds(bounds, 30);
+  }
+}
+
+
+$('#status').textContent = 'Enter a trip and press Plan.';
+// for demos/tests: ?plan=1 presses Plan (a saved trip costs nothing); &open=N opens step N
+const qs = new URLSearchParams(location.search);
+for (const [k, id] of [['from', 'o'], ['to', 'd'], ['time', 't']]) if (qs.get(k)) $('#' + id).value = qs.get(k);   // demo links can pre-fill the trip
+if (location.search) history.replaceState(null, '', location.pathname);   // a demo link plans once; a refresh after that starts blank
+if (qs.has('plan')) run().then(() => { if (qs.get('view') === 'google') focus = 'google'; if (qs.has('walk')) showWalk = true; if (qs.has('alt')) alt = +qs.get('alt'); if (qs.has('open')) openRow = +qs.get('open'); render(); if (qs.has('ci')) document.querySelector('[data-ci]')?.click(); if (qs.has('how')) { const d = document.querySelector('details.picked'); if (d) { d.open = true; } } });
+</script>
+</body>
+</html>
