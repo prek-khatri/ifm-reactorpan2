@@ -264,7 +264,8 @@ p.when b { color: var(--text); font-weight: 600; }
 .card.w { background: var(--hero-bg); color: var(--hero-text); border-color: transparent; box-shadow: none; }
 .card.w .who, .card.w .unit, .card.w .meta { color: var(--hero-muted); }
 .card.w .big { color: var(--hero-number); }
-.lt { display: block; font-size: var(--text-sm); color: var(--text-muted); margin-top: 2px; }
+.lt { display: block; font-size: var(--text-sm); color: var(--text-muted); margin-top: 4px; }
+.lt .lamp { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--warn-soft); color: var(--on-warn-soft); font-weight: 600; }
 
 /* option rows */
 ol.opts { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
@@ -705,7 +706,7 @@ function step(s, i) {
       Started from: ${s.photo ? esc(s.photo.source) : 'no photo'}. PAN 2 moved it to ${s.time} using only these facts:
       <ul>${s.because.map(b => `<li>${esc(b)}</li>`).join('')}</ul><code>${esc(s.prompt)}</code>
       ${c ? `Automatic checks: ${c.passed} passed.` : ''}
-      ${SHOW_LAMPS && s.lights && s.lights.street_lights != null ? `<p>Street lights: ${s.lights.street_lights}, ${esc(s.lights.source)}. A daytime photo shows the lamps that are there, not whether each one works tonight.</p>` : ''}</details>` : ''}
+      ${SHOW_STEP_LAMPS && s.lights && s.lights.street_lights != null ? `<p>Street lights: ${s.lights.street_lights}, ${esc(s.lights.source)}. A daytime photo shows the lamps that are there, not whether each one works tonight.</p>` : ''}</details>` : ''}
   </section>`;
 }
 
@@ -754,7 +755,9 @@ const chips = (i, name, label, opts) => `<fieldset class="chips"><legend>${label
 
 // Street lights, counted in real Street View photos (never in the simulated images). Shown only when some were seen.
 const SHOW_LAMPS = false;   // lamp counts from photos weren't repeatable enough to show (verified Dec 13)
-const lamp = l => !SHOW_LAMPS ? '' : l && l.street_lights > 0 ? `<span class="lt">💡 ${l.street_lights} street light${l.street_lights > 1 ? 's' : ''}${l.shop_lighting === 'lots' ? ' · shops lit' : ''}</span>` : '';
+// Per walk/stop only: the count from that spot's Street View photos, labelled as such. Not used to pick routes.
+const SHOW_STEP_LAMPS = true;
+const lamp = l => !SHOW_STEP_LAMPS || !l || l.street_lights == null ? '' : `<span class="lt"><span class="lamp">💡 ${l.street_lights ? `About ${l.street_lights} street light${l.street_lights > 1 ? 's' : ''}` : 'No street lights seen'}</span>${l.shop_lighting === 'lots' ? ' · lit shop fronts' : ''} · in Street View photos</span>`;
 const perSpot = r => !SHOW_LAMPS ? '' : r.lights && r.lights.counted ? `<div class="lt">💡 About ${Math.round(r.lights.total / r.lights.counted)} street lights per walk or stop</div>` : '';
 const streetList = st => { const u = st.filter((x, i) => x && st.indexOf(x) === i);
   return u.length > 6 ? `${u.slice(0, 3).map(esc).join(' → ')} → … → ${u.slice(-2).map(esc).join(' → ')} (${u.length} streets)` : u.map(esc).join(' → '); };
