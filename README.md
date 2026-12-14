@@ -6,16 +6,28 @@ Stopwise is a trip planner for when you're getting around on your own, especiall
 
 It's a planning app, not a safety app. It never calls a street "safe". It shows what can be known before you leave: what's open, how long you'll stand at a stop, the weather, and what the place looks like at that hour. The decision stays with you.
 
-Built at the IFM PAN 2 World Model Build Day (San Francisco, Dec 13, 2026). It extends **Stride**, our earlier SearchHack project, which compared Google's route with one that keeps you near open places. New here: the PAN 2 previews, check-ins, Google Places, and the walking option.
+Built solo by **Preksha Premesh Khatri** at the IFM PAN 2 World Model Build Day (San Francisco, Dec 13, 2026). It extends **Stride**, an earlier SearchHack project that compared Google's route with one that keeps you near open places. New here: the PAN 2 previews, street lights per stop, check-ins, Google Places, and the walking option.
+
+<p align="center">
+  <img src="docs/images/landing.png" width="200" alt="Stopwise landing screen">
+  <img src="docs/images/plan.png" width="200" alt="Plan a trip, with recent trips">
+  <img src="docs/images/compare.png" width="260" alt="Google's pick vs Stopwise, with the map">
+  <img src="docs/images/step.png" width="260" alt="A walk at 7:15 PM, shown by PAN 2, with street lights and check-ins">
+</p>
+<p align="center"><sub>Open Stopwise · Plan a trip · Google vs Stopwise · Each stop at your time</sub></p>
+
+**On two real trips, Stopwise cut the time outside with nothing open by 85%:** Sunnyvale 9.9 → 1.5 min, and downtown San Francisco 4.7 → 0.7 min while arriving a minute sooner.
 
 ---
 
 ## What you see
 
-1. **Two cards.** Google's pick and Stopwise's pick, each with trip time and *minutes outside with nothing open*.
-2. **A map** with both routes and A/B pins. Tap A or B to zoom to street level.
-3. **Weather line.** Day, sky, temperature, air quality (US AQI) and whether it's dark, from Open-Meteo.
-4. **Your route, step by step.** Walk → board → ride → get off → walk → arrive. Each walk and stop row says whether something is open nearby (for example "Mel's Drive-In, open until 11:00 PM, 1 min walk"). Tap a row to open:
+The app has three screens: a landing page, **Plan a trip** (From, To, date, time, plus **Recent trips**) and **Your trip**. On the trip screen:
+
+1. **A map first**, with the selected route bold and A/B pins. Tap A or B to zoom to street level; "Whole route" zooms back out.
+2. **Conditions.** Day, sky, temperature, air quality (US AQI), and whether it's dark and when sunset is, from Open-Meteo.
+3. **Two cards: Google vs Stopwise.** Google's pick (blue, dashed on the map) and Stopwise's pick (violet), each with *minutes outside with nothing open* in large type, trip time and legs. Tap a card to switch views.
+4. **Your route, step by step.** Walk → board → ride → get off → walk → arrive. Each walk and stop row says whether something is open nearby (for example "Mel's Drive-In, open until 11:00 PM, 1 min walk") and about how many **street lights** are there, counted from Street View photos. Tap a row to open:
    - **the PAN 2 image of that spot at your time** (the default),
    - **▶ Time-lapse**: the clip PAN 2 made, from the real photo into your time,
    - **Real photo**: the Street View or Google Maps photo it started from,
@@ -23,7 +35,7 @@ Built at the IFM PAN 2 World Model Build Day (San Francisco, Dec 13, 2026). It e
 5. **Other good options.** Runner-up routes that also pass the rule, and **Walk instead**. Selecting one redraws the map and swaps "Your route" to that option.
 6. **Google's options.** Google's own route list, shown plain, with no PAN 2.
 
-Nothing runs until you press **Plan**, and a trip planned before loads from its saved copy, so a refresh never spends money.
+Nothing runs until you press **Show my stops**, and a trip planned before loads from its saved copy, so a refresh never spends money. Light and dark mode follow your phone, with a toggle in the top bar.
 
 ## How Stopwise picks a route
 
@@ -33,6 +45,14 @@ Nothing runs until you press **Plan**, and a trip planned before loads from its 
 4. **Best balance wins.** Among those, the lowest score wins: minutes with nothing open, plus 1 point for every 5 minutes of extra trip time.
 
 ## How PAN 2 is used
+
+Every photo of a place online is taken in daylight, but you might arrive at 7 PM in December. PAN 2 rolls the real photo forward to your time.
+
+<p align="center">
+  <img src="docs/images/real_photo.jpg" width="380" alt="Street View photo of W Maude Ave, Sunnyvale, in daylight">
+  <img src="docs/images/pan2_715pm.jpg" width="380" alt="PAN 2 image of the same street at 7:15 PM">
+</p>
+<p align="center"><sub><b>Left:</b> the real Street View photo of W Maude Ave, Sunnyvale (2022). <b>Right:</b> PAN 2, the same street at 7:15 PM on Dec 13. Imagery © Google.</sub></p>
 
 For each walk, stop and get-off point on the recommended route:
 
@@ -55,7 +75,7 @@ PAN 2 spend for everything built and tested today: **$1.80**.
 
 ## What we tried and dropped
 
-- **Street-light counts.** We counted lamps in Street View photos with Claude. The same spot read 0 or 2 depending on which way the photo faced, and one photo read 2, 4 and 3 on three runs. That's not reliable enough to rank routes, so it's switched off (`LIGHT_PTS = 0`, `SHOW_LAMPS = false`). For lighting, check-ins and the PAN 2 night image are the honest sources.
+- **Ranking routes by street lights.** Claude counts lamps in two Street View photos of each walk and stop, and the app shows that count on each step as a rough guide ("About 2 street lights · in Street View photos"). But the same spot read 0 or 2 depending on which way the photo faced, and one photo read 2, 4 and 3 on three runs, so the counts **don't affect which route is picked** (`LIGHT_PTS = 0`). Check-ins and the PAN 2 night image fill in the rest.
 - **OpenStreetMap street lamps.** There were zero lamps mapped on our Sunnyvale route, and the public servers were overloaded.
 - **Asking PAN 2 for an arriving bus.** It drove a bus onto a train platform and parked a train in a plaza. Prompts no longer ask for vehicles.
 
@@ -90,9 +110,9 @@ Command line (no web page): `.venv/bin/python run_case.py --from="..." --to="...
 | `wt/simulate.py`, `pan2.py` | FastPAN2 on Reactor (upload, generate, poll), spend ledger, Claude Haiku checks |
 | `wt/facts.py` | Open-Meteo weather, sunset and air quality |
 | `wt/checkin.py`, `checkin.py` | Check-ins: lighting, open, shelter and a photo. Valid for 7 days at the same time of day |
-| `wt/lights.py` | Street-light counting (built, tested, switched off; see above) |
-| `web/index.html` | The whole web app: one page, Google Maps JS, accessible (large text, 46 px targets, labels) |
+| `wt/lights.py` | Street-light counting from Street View photos (shown per step, not used in scoring) |
+| `web/index.html` | The whole web app: landing, plan and trip screens, Google Maps JS, light and dark mode, accessible (labels, 44 px targets, keyboard focus) |
 
 ## Credits
 
-Stride (SearchHack, Nov 2026) for the route-comparison idea. PAN 2 by IFM, served by Reactor. Google Maps Platform, Open-Meteo, Claude (Anthropic).
+Stride (SearchHack, Nov 2026) for the route-comparison idea. PAN 2 by IFM, served by Reactor. Google Maps Platform (map and Street View imagery © Google), Open-Meteo, Claude (Anthropic).
