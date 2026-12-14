@@ -2,105 +2,442 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Stopwise</title>
+<meta name="theme-color" content="#0E1220">
+<script>
+  // Theme before first paint: follow the system setting unless the user picked one.
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem('wk-theme'); } catch (e) {}
+    var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
-  :root { --g: #c2410c; --w: #15803d; --stuck: #b91c1c; --ink: #111827; --muted: #374151; --bg: #f3f4f6; }
-  * { box-sizing: border-box; }
-  body { font: 17px/1.5 system-ui, -apple-system, sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 60px; }
-  h1 { font-size: 26px; margin: 0; } .tag { font-size: 18px; margin: 2px 0 14px; }
-  :focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
-  form.trip { display: grid; grid-template-columns: 1fr 1fr 110px auto; gap: 8px; align-items: end; }
-  label { font-size: 14px; font-weight: 600; display: block; margin-bottom: 2px; }
-  input, select { font: inherit; padding: 10px; border: 2px solid #9ca3af; border-radius: 10px; width: 100%; min-height: 46px; }
-  button { font: inherit; font-weight: 600; min-height: 46px; padding: 10px 16px; border-radius: 10px; border: 0; cursor: pointer; background: var(--ink); color: #fff; }
-  button.alt { background: #fff; color: var(--ink); border: 2px solid var(--ink); }
-  #status { font-size: 16px; margin: 12px 0; min-height: 24px; font-weight: 600; }
-  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .card { background: #fff; border-radius: 16px; padding: 14px 16px; border: 3px solid #d1d5db; text-align: left; color: var(--ink); font-weight: 400; min-height: 0; }
-  .card.on.g { border-color: var(--g); } .card.on.w { border-color: var(--w); }
-  .card .who { font-weight: 700; } .card.g .who { color: var(--g); } .card.w .who { color: var(--w); }
-  .card .mins { font-size: 30px; font-weight: 800; line-height: 1.1; margin-top: 4px; }
-  .card .out { margin-top: 6px; font-weight: 600; }
-  .card .why { margin-top: 6px; font-size: 15px; }
-  #map { height: 360px; border-radius: 16px; margin: 14px 0; }
-  ol.opts { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-  button.opt { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; background: #fff; color: var(--ink); border: 2px solid #d1d5db; border-radius: 12px; text-align: left; font-weight: 400; }
-  button.opt.on { border: 3px solid var(--g); }
-  div.opt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 46px; padding: 10px 16px; background: #fff; border-radius: 12px; } div.opt.on.w { border: 3px solid var(--w); }
-  .opt .om { font-weight: 800; font-size: 19px; min-width: 70px; } .opt .ol { flex: 1; min-width: 160px; }
-  .opt.walk { border-style: dashed; } .opt.walk.on { border: 3px solid #6d28d9; } .otag.p { background: #ede9fe; color: #6d28d9; }
-  .otag { font-size: 14px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #ffedd5; color: var(--g); } .otag.w { background: #dcfce7; color: var(--w); }
-  p.when { margin: 4px 0 10px; font-size: 18px; }
-  .lt { display: block; font-size: 15px; font-weight: 600; color: #92400e; margin-top: 2px; } .card .lt { margin-top: 6px; }
-  .walkpanel { background: #f5f3ff; border: 2px solid #6d28d9; border-top: 0; border-radius: 0 0 12px 12px; padding: 4px 16px 10px; margin-top: -6px; } .walkpanel p { margin: 8px 0; }
-  h3.sub { font-size: 17px; margin: 16px 0 8px; }
-  .opt.alt.on { border: 3px solid #0369a1; } .otag.l { background: #fef3c7; color: #92400e; }
-  details.picked { margin-top: 18px; background: #fff; border-radius: 12px; padding: 10px 14px; } details.picked summary { font-weight: 700; cursor: pointer; min-height: 32px; }
-  .tw { overflow-x: auto; } details.picked table { border-collapse: collapse; width: 100%; font-size: 15px; }
-  details.picked th, details.picked td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
-  details.picked tr.google td { color: var(--g); } details.picked tr.pick td { color: var(--w); background: #f0fdf4; }
-  .altpanel { border-color: #0369a1; background: #f0f9ff; } .altpanel ol.tl { margin: 4px 0 6px; }
-  .linkbtn { background: none; color: var(--w); border: 0; padding: 0 4px; min-height: 0; text-decoration: underline; font-weight: 700; }
-  .zoomout { margin: 10px; min-height: 40px; padding: 8px 14px; background: #fff; color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
-  h2 { font-size: 20px; margin: 22px 0 8px; }
-  .step { background: #fff; border-radius: 16px; margin: 12px 0; overflow: hidden; }
-  .step .top { display: flex; gap: 12px; align-items: center; padding: 12px 14px; }
-  .num { flex: none; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 800; display: grid; place-items: center; background: var(--w); }
-  .step .time { font-size: 15px; font-weight: 600; color: var(--muted); } .step .what { font-size: 19px; font-weight: 700; }
-  .pic { position: relative; background: #000; }
-  .pic img, .pic video { width: 100%; display: block; }
-  .pic .lbl { position: absolute; left: 10px; top: 10px; background: #000c; color: #fff; font-size: 14px; padding: 4px 10px; border-radius: 8px; }
-  .status { padding: 12px 14px 0; font-size: 17px; font-weight: 600; }
-  .status.bad { color: var(--stuck); } .status.ok { color: var(--w); }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 14px 14px; }
-  .row button { background: #fff; color: var(--ink); border: 2px solid #9ca3af; font-size: 15px; min-height: 42px; padding: 6px 12px; }
-  .row button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
-  form.ci { display: none; gap: 12px; padding: 4px 14px 16px; } form.ci.show { display: grid; }
-  .vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
-  fieldset.chips { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  fieldset.chips legend { font-weight: 700; padding: 0; margin-bottom: 6px; width: 100%; }
-  fieldset.chips label span { display: inline-block; min-height: 44px; line-height: 24px; padding: 9px 14px; border-radius: 999px; border: 2px solid #9ca3af; background: #fff; cursor: pointer; font-weight: 600; }
-  fieldset.chips input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
-  fieldset.chips input:focus-visible + span, .vh:focus-visible + .cam, .ciact .cam:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .ciact { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .cam { display: inline-block; min-height: 46px; line-height: 26px; padding: 10px 16px; border-radius: 10px; border: 2px dashed var(--ink); font-weight: 700; cursor: pointer; background: #fff; }
-  .cipv { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
-  .ciact .send { margin-left: auto; background: var(--w); }
-  details.how { padding: 0 14px 12px; font-size: 14px; color: var(--muted); } details.how summary { cursor: pointer; }
-  details.how code { display: block; white-space: pre-wrap; background: #f3f4f6; padding: 8px; border-radius: 8px; }
-  ol.tl { list-style: none; padding: 0; margin: 0; background: #fff; border-radius: 16px; overflow: hidden; }
-  ol.tl > li { border-bottom: 1px solid #e5e7eb; } ol.tl > li:last-child { border-bottom: 0; }
-  li.ride { display: flex; gap: 12px; align-items: center; padding: 12px 14px; }
-  li.ride .ic { font-size: 22px; width: 30px; text-align: center; } .sm { font-size: 15px; color: var(--muted); }
-  .t { flex: none; width: 70px; font-size: 15px; font-weight: 600; color: var(--muted); }
-  .rowbtn { all: unset; box-sizing: border-box; display: flex; gap: 12px; align-items: center; width: 100%; padding: 12px 14px; cursor: pointer; min-height: 64px; }
-  .rowbtn:hover { background: #f9fafb; } .rowbtn:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
-  .rowbtn .body { flex: 1; } .rowbtn .st { display: block; font-size: 15px; font-weight: 600; }
-  .st.bad { color: var(--stuck); } .st.ok { color: var(--w); }
-  .thumb { width: 96px; height: 54px; object-fit: cover; border-radius: 8px; flex: none; }
-  .chev { flex: none; font-size: 14px; color: var(--muted); }
-  li.stepli.open { background: #f9fafb; } li.stepli .step { margin: 0 14px 14px; border: 1px solid #e5e7eb; }
-  .plain { background: #fff; border-radius: 16px; padding: 6px 16px; } .plain li { margin: 8px 0; }
-  .foot { font-size: 13px; color: var(--muted); margin-top: 24px; }
-  @media (max-width: 640px) { form.trip, .cards { grid-template-columns: 1fr; } }
+:root {
+  color-scheme: light;
+  --bg: #F6F4FF; --surface: #FFFFFF; --surface-2: #EFECFB;
+  --border: #E5E1F6; --border-strong: #CCC6E8; --border-input: #8A84A8;
+  --text: #16132B; --text-muted: #625D80; --text-faint: #7A7596;
+  --brand: #6C47FF; --brand-soft: #EEE9FF; --on-brand-soft: #3D23B8;
+  --accent: #D4F24A; --accent-hover: #C6E53A; --accent-press: #B5D42B; --accent-edge: #A9C431;
+  --on-accent: #16132B; --accent-soft: #EEE9FF; --on-accent-soft: #16132B; --accent-ink: #6C47FF;
+  --glow: 0 10px 28px -10px rgba(170, 210, 30, 0.9);
+  --hero-bg: linear-gradient(145deg, #1E1150 0%, #4A2AD6 70%, #6C47FF 100%);
+  --hero-text: #FFFFFF; --hero-muted: #CFC6FF; --hero-number: #D4F24A;
+  --info: #5B3DF5; --info-soft: #EEE9FF; --on-info-soft: #3D23B8;
+  --warn: #A65508; --warn-soft: #FFF1D6; --on-warn-soft: #7A4A05;
+  --error: #B92C3C; --error-soft: #FDE7EA; --on-error-soft: #8E1F2C;
+  --route-pick: #6C47FF; --route-pick-casing: #D4F24A; --route-google: #2F7BEA;
+  --route-alt: #0F9488;
+  --g-soft: #EAF2FF; --g-border: #C7DBFB; --on-g-soft: #1D5BC0; --route-walk: #EA6A2A; --route-casing: #FFFFFF;
+  --pin-fill: #16132B; --pin-text: #FFFFFF; --pin-ring: #FFFFFF;
+  --pin-active-fill: #D4F24A; --pin-active-text: #16132B; --pin-active-ring: #16132B;
+  --focus: #6C47FF; --scrim: rgba(22, 19, 43, 0.45); --media-scrim: rgba(22, 19, 43, 0.72); --on-media: #FFFFFF;
+  --shadow-card: 0 1px 2px rgba(40, 20, 120, 0.05), 0 8px 22px rgba(60, 30, 160, 0.08);
+  --shadow-pop: 0 10px 30px rgba(40, 20, 120, 0.18);
+  --skeleton-a: #EFECFB; --skeleton-b: #F6F4FF;
+  --desk: #E4E0F7; --map-grid: #DAD5F0; --map-block: #F0EDFC;
+  --glow-a: rgba(108, 71, 255, 0.16); --glow-b: rgba(212, 242, 74, 0.30);
+  --bar-bg: rgba(246, 244, 255, 0.82);
+  /* step kinds */
+  --k-walk: #FFE9DC; --k-walk-ink: #C2410C; --k-wait: #DDF4FB; --k-wait-ink: #0E7490;
+  --k-ride: #EEE9FF; --k-ride-ink: #5B3DF5; --k-end: #F1FAC8; --k-end-ink: #4D5E00;
+  --radius-card: 18px; --radius-control: 12px; --radius-pill: 999px;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --text-xs: 12px; --text-sm: 13px; --text-md: 15px; --text-lg: 18px; --text-xl: 22px; --text-num: 30px;
+  --ease: cubic-bezier(0.2, 0, 0, 1); --dur-fast: 120ms; --dur: 200ms;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0C0A1D; --surface: #17142E; --surface-2: #221E40;
+  --border: #2C2850; --border-strong: #433D70; --border-input: #6E68A0;
+  --text: #F3F1FF; --text-muted: #9A94C2; --text-faint: #837DAE;
+  --brand: #9B85FF; --brand-soft: #2A2350; --on-brand-soft: #D2C8FF;
+  --accent: #D4F24A; --accent-hover: #E0F871; --accent-press: #BFDD35; --accent-edge: transparent;
+  --on-accent: #16132B; --accent-soft: #2A2350; --on-accent-soft: #F3F1FF; --accent-ink: #D4F24A;
+  --glow: 0 0 0 1px rgba(212, 242, 74, 0.25), 0 10px 34px -6px rgba(212, 242, 74, 0.55);
+  --hero-bg: linear-gradient(145deg, #2A1880 0%, #5A36F2 65%, #8A6BFF 100%);
+  --hero-text: #FFFFFF; --hero-muted: #DCD4FF; --hero-number: #D4F24A;
+  --info: #A895FF; --info-soft: #2A2350; --on-info-soft: #D2C8FF;
+  --warn: #FFB86B; --warn-soft: #3C3538; --on-warn-soft: #FFB86B;
+  --error: #FF8A8A; --error-soft: #3C2E3D; --on-error-soft: #FF8A8A;
+  --route-pick: #D4F24A; --route-pick-casing: #5A36F2; --route-google: #6AA8FF;
+  --route-alt: #4FD1C5;
+  --g-soft: #14223F; --g-border: #24406E; --on-g-soft: #A9CBFF; --route-walk: #FF9F6E; --route-casing: #0C0A1D;
+  --pin-fill: #F3F1FF; --pin-text: #16132B; --pin-ring: #0C0A1D;
+  --pin-active-fill: #D4F24A; --pin-active-text: #16132B; --pin-active-ring: #0C0A1D;
+  --focus: #A895FF; --scrim: rgba(4, 3, 12, 0.6); --media-scrim: rgba(8, 6, 20, 0.72);
+  --shadow-card: none; --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --skeleton-a: #221E40; --skeleton-b: #2C2850;
+  --desk: #06050F; --map-grid: #2A2550; --map-block: #13102A;
+  --glow-a: rgba(108, 71, 255, 0.30); --glow-b: rgba(212, 242, 74, 0.10);
+  --bar-bg: rgba(12, 10, 29, 0.8);
+  --k-walk: #3A2420; --k-walk-ink: #FFB089; --k-wait: #13303A; --k-wait-ink: #7FDBF5;
+  --k-ride: #2A2350; --k-ride-ink: #B7A8FF; --k-end: #2E3517; --k-end-ink: #D4F24A;
+}
+
+/* ---------- base ---------- */
+* { box-sizing: border-box; }
+html { background: var(--desk); }
+body { margin: 0; background: var(--desk); color: var(--text); font-family: var(--font-sans); font-size: var(--text-md);
+       line-height: 1.5; -webkit-font-smoothing: antialiased; }
+h1 { font-size: var(--text-xl); font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+h2 { font-size: var(--text-lg); font-weight: 650; margin: 24px 0 10px; }
+h3.sub { font-size: var(--text-sm); font-weight: 600; color: var(--text-muted); margin: 18px 0 8px; }
+a { color: var(--info); }
+::selection { background: var(--accent); color: var(--on-accent); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+button { font: inherit; cursor: pointer; }
+.sm { font-size: var(--text-sm); color: var(--text-muted); }
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+/* ---------- the phone ---------- */
+.phone { position: relative; width: 100%; min-height: 100vh; background: var(--bg); overflow-x: hidden; }
+@media (min-width: 560px) {
+  body { display: grid; place-items: center; min-height: 100vh; padding: 24px 0; }
+  .phone { width: 420px; height: min(880px, calc(100vh - 48px)); min-height: 0; border-radius: 40px; overflow-y: auto;
+           border: 10px solid var(--text); box-shadow: var(--shadow-pop); scrollbar-width: none; }
+  .phone::-webkit-scrollbar { display: none; }
+  :root[data-theme="dark"] .phone { border-color: var(--surface-2); }
+}
+.screen { display: none; min-height: 100%; animation: wk-in var(--dur) var(--ease); }
+.screen.on { display: block; }
+@keyframes wk-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.pad { padding: 0 18px 40px; }
+
+/* app bar */
+.bar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px;
+       background: var(--bg); border-bottom: 1px solid transparent; }
+.bar.line { border-bottom-color: var(--border); }
+.bar .ttl { flex: 1; min-width: 0; }
+.bar .ttl b { display: block; font-size: var(--text-md); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .ttl > span { display: block; font-size: var(--text-sm); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon-btn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
+            background: transparent; color: var(--text); border: 0; transition: background var(--dur-fast) var(--ease); }
+.icon-btn:hover { background: var(--surface-2); }
+.icon-btn svg { width: 22px; height: 22px; }
+.wordmark { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: var(--text-lg); letter-spacing: -0.01em; }
+.mark { width: 26px; height: 26px; border-radius: 8px; background: var(--hero-bg); display: grid; place-items: center; flex: none; }
+.mark i { width: 10px; height: 10px; border-radius: 50%; background: var(--hero-number); display: block; }
+
+/* buttons */
+.btn { height: 52px; padding: 0 18px; border-radius: 14px; font-weight: 650; border: 1px solid transparent; width: 100%;
+       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+       transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.btn:active { transform: scale(0.98); }
+.btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent-edge); }
+.btn-primary:hover { background: var(--accent-hover); } .btn-primary:active { background: var(--accent-press); }
+.btn-primary[aria-busy="true"] { cursor: progress; }
+.spin { width: 16px; height: 16px; border: 2px solid var(--on-accent); border-right-color: transparent; border-radius: 50%; animation: wk-spin .8s linear infinite; }
+@keyframes wk-spin { to { transform: rotate(360deg); } }
+.linkbtn { background: none; color: var(--info); border: 0; padding: 4px 0; font-weight: 600; min-height: 32px; }
+.linkbtn:hover { text-decoration: underline; }
+
+/* ---------- lively bits ---------- */
+#planScreen, #tripScreen { background:
+  radial-gradient(520px 300px at 115% -6%, var(--glow-a), transparent 70%),
+  radial-gradient(420px 280px at -20% -4%, var(--glow-b), transparent 70%) no-repeat; }
+.bar { background: var(--bar-bg); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.btn-primary { box-shadow: var(--glow); }
+.brandtxt { color: var(--brand); }
+.wx { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.wx .chip { height: 28px; font-size: var(--text-xs); }
+.chip.c-day { background: var(--text); color: var(--bg); }
+.chip.c-sky { background: var(--k-wait); color: var(--k-wait-ink); }
+.chip.c-air { background: var(--k-end); color: var(--k-end-ink); }
+.chip.c-dark { background: var(--k-ride); color: var(--k-ride-ink); }
+.cards { position: relative; }
+.vsb { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; width: 26px; height: 26px; border-radius: 50%;
+       display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 800;
+       letter-spacing: .02em; pointer-events: none; }
+.card.w { position: relative; overflow: hidden; }
+.card.w::after { content: ""; position: absolute; right: -40px; top: -40px; width: 120px; height: 120px; border-radius: 50%;
+                 background: radial-gradient(circle, rgba(212, 242, 74, 0.35), transparent 70%); pointer-events: none; }
+li.ride .ic { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; font-size: 18px; }
+.ic.k-walk { background: var(--k-walk); } .ic.k-wait { background: var(--k-wait); }
+.ic.k-ride { background: var(--k-ride); } .ic.k-end { background: var(--k-end); }
+.rtrip .ri.night { background: var(--k-ride); color: var(--k-ride-ink); }
+.rtrip .ri.day { background: var(--warn-soft); color: var(--warn); }
+.land-map .r { filter: drop-shadow(0 0 6px rgba(212, 242, 74, 0.8)); }
+#map { border: 0; box-shadow: var(--shadow-pop); }
+h2 { display: flex; align-items: center; gap: 8px; }
+h2::before { content: ""; width: 4px; height: 18px; border-radius: 4px; background: var(--brand); flex: none; }
+.recent-h h2::before { background: var(--accent); }
+
+/* ---------- landing ---------- */
+#landing { position: relative; display: none; flex-direction: column; min-height: 100vh; overflow: hidden; }
+#landing.on { display: flex; }
+@media (min-width: 560px) { #landing { min-height: 100%; height: 100%; } }
+.land-map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.land-map .blk { fill: var(--map-block); } .land-map .st { stroke: var(--map-grid); stroke-width: 10; }
+.land-map .st2 { stroke: var(--map-grid); stroke-width: 5; }
+.land-map .g { stroke: var(--route-google); stroke-width: 4; stroke-dasharray: 10 9; fill: none; opacity: .8; }
+.land-map .rc { stroke: var(--route-pick-casing); stroke-width: 13; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.land-map .r { stroke: var(--route-pick); stroke-width: 6; fill: none; stroke-linecap: round; stroke-linejoin: round;
+               stroke-dasharray: 900; stroke-dashoffset: 900; animation: wk-draw 2.4s var(--ease) .3s forwards; }
+@keyframes wk-draw { to { stroke-dashoffset: 0; } }
+.land-map .pin { fill: var(--pin-fill); stroke: var(--pin-ring); stroke-width: 3; }
+.land-map .pint { fill: var(--pin-text); font: 700 13px var(--font-sans); text-anchor: middle; dominant-baseline: central; }
+.land-map .stop { fill: var(--pin-active-fill); stroke: var(--pin-active-ring); stroke-width: 3; }
+.land-fade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 0%, transparent 56%, var(--bg) 72%); }
+.land-top { position: relative; padding: 20px 20px 0; display: flex; justify-content: space-between; align-items: center; }
+.land-body { position: relative; margin-top: auto; padding: 0 24px 36px; }
+.land-body h1 { font-size: 44px; line-height: 1; letter-spacing: -0.03em; font-weight: 750; }
+.land-body .tl1 { font-size: var(--text-xl); font-weight: 600; margin: 10px 0 8px; letter-spacing: -0.01em; }
+.land-body p.lead { color: var(--text-muted); margin: 0 0 24px; max-width: 32ch; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--radius-pill);
+        font-size: var(--text-xs); font-weight: 600; background: var(--surface-2); color: var(--text-muted); }
+.chip-info { background: var(--info-soft); color: var(--on-info-soft); }
+.chip-warn { background: var(--warn-soft); color: var(--on-warn-soft); }
+.land-note { margin-top: 14px; text-align: center; font-size: var(--text-xs); color: var(--text-muted); }
+
+/* ---------- plan screen ---------- */
+.hello { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 16px; line-height: 1.2; }
+.planbox { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px; box-shadow: var(--shadow-card); }
+.where { position: relative; display: grid; gap: 8px; }
+.where::before { content: ""; position: absolute; left: 17px; top: 34px; bottom: 34px; border-left: 2px dotted var(--border-strong); }
+.fld { position: relative; }
+.fld label { position: absolute; left: 40px; top: 6px; font-size: var(--text-xs); color: var(--text-muted); font-weight: 600; }
+.fld .ico { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 12px; height: 12px; border-radius: 50%; }
+.fld .ico.a { border: 3px solid var(--accent-ink); background: var(--surface); }
+.fld .ico.b { background: var(--accent-ink); border-radius: 3px; }
+.input { width: 100%; height: 56px; padding: 20px 12px 4px 40px; background: var(--surface-2); color: var(--text);
+         border: 1px solid var(--border); border-radius: 12px; font: inherit; }
+.input:hover { border-color: var(--border-input); }
+.input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: transparent; border-radius: 12px; }
+.when2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+.when2 .fld label { left: 12px; }
+/* Date and time look the same in every browser: same text, same spot, our own icon on the right */
+.when2 .input { padding: 20px 40px 4px 12px; -webkit-appearance: none; appearance: none; text-align: left;
+                font-variant-numeric: tabular-nums; line-height: 1.2; display: block; }
+.when2 .input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.when2 .input::-webkit-datetime-edit { padding: 0; }
+.when2 .input::-webkit-calendar-picker-indicator { position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+                width: 28px; height: 28px; margin: 0; opacity: 0; cursor: pointer; }
+.when2 .fi { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--brand); pointer-events: none; }
+#status { font-size: var(--text-sm); margin: 12px 2px 0; color: var(--text-muted); } #status:empty { display: none; }
+#status.err { padding: 12px 14px; border-radius: var(--radius-control); background: var(--error-soft); color: var(--on-error-soft); }
+.recent-h { display: flex; align-items: baseline; justify-content: space-between; margin: 26px 2px 10px; }
+.recent-h h2 { margin: 0; font-size: var(--text-md); }
+.recent { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.rtrip { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; padding: 12px 14px; min-height: 64px;
+         background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px;
+         transition: background var(--dur-fast) var(--ease); }
+.rtrip:hover { background: var(--surface-2); }
+.rtrip .ri { width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; flex: none; color: var(--text-muted); }
+.rtrip .ri svg { width: 20px; height: 20px; }
+.rtrip .rb { flex: 1; min-width: 0; } .rtrip b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rtrip .chev { color: var(--text-muted); }
+
+/* ---------- trip screen ---------- */
+#map { height: 300px; border-radius: var(--radius-card); overflow: hidden; border: 1px solid var(--border); margin: 4px 0 12px; background: var(--surface-2); }
+p.when { margin: 0 0 12px; font-size: var(--text-sm); color: var(--text-muted); }
+p.when b { color: var(--text); font-weight: 600; }
+.vs { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 8px; }
+.vs span { font-size: var(--text-sm); color: var(--text-muted); }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 30px; }
+.card { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-card);
+        padding: 12px 12px 14px; box-shadow: var(--shadow-card); text-align: left; font-size: var(--text-sm); line-height: 1.4;
+        transition: transform var(--dur-fast) var(--ease); }
+.card:active { transform: scale(0.985); }
+.card.on { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.card.g.on { outline-color: var(--route-google); }
+.card.g { background: var(--g-soft); border-color: var(--g-border); }
+.card.g .who { color: var(--on-g-soft); } .card.g .big { color: var(--on-g-soft); }
+.otag.g { background: var(--route-google); color: var(--on-media); }
+.card .who { display: flex; align-items: center; gap: 6px; font-weight: 650; color: var(--text-muted); font-size: var(--text-xs); text-transform: none; }
+.sw { display: inline-block; width: 16px; height: 0; border-top: 3px solid; flex: none; }
+.sw.google { border-color: var(--route-google); border-top-style: dashed; }
+.sw.pick { border-color: var(--accent-ink); }
+.sw.hero { border-color: var(--hero-number); }
+.sw.alt { border-color: var(--route-alt); }
+.sw.walk { border-color: var(--route-walk); border-top-style: dotted; }
+.card .big { font-size: var(--text-num); font-weight: 700; line-height: 1.05; margin-top: 8px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.card .unit { font-size: var(--text-xs); color: var(--text-muted); display: block; margin-bottom: 8px; }
+.card .meta { color: var(--text-muted); }
+.card .why { margin-top: 8px; font-weight: 600; }
+.card.w { background: var(--hero-bg); color: var(--hero-text); border-color: transparent; box-shadow: none; }
+.card.w .who, .card.w .unit, .card.w .meta { color: var(--hero-muted); }
+.card.w .big { color: var(--hero-number); }
+.lt { display: block; font-size: var(--text-sm); color: var(--text-muted); margin-top: 2px; }
+
+/* option rows */
+ol.opts { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.opt { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 56px; padding: 12px 14px;
+       background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; text-align: left; font-weight: 400;
+       transition: background var(--dur-fast) var(--ease); }
+button.opt:hover { background: var(--surface-2); }
+.opt .om { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 58px; }
+.opt .ot { color: var(--text-muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.opt .ol { flex: 1 1 100%; font-size: var(--text-sm); }
+.otag { font-size: var(--text-xs); font-weight: 650; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text-muted); }
+.otag.w { background: var(--accent); color: var(--on-accent); }
+.otag.l { background: var(--warn-soft); color: var(--on-warn-soft); }
+.opt .chev { margin-left: auto; color: var(--text-muted); font-size: var(--text-xs); }
+button.opt.on { border: 2px solid var(--route-google); background: var(--g-soft); color: var(--text); }
+div.opt.on.w { background: var(--accent-soft); color: var(--on-accent-soft); border: 2px solid var(--accent-ink); }
+div.opt.on.w .ot { color: var(--on-accent-soft); opacity: .8; }
+.opt.alt.on { border: 2px solid var(--route-alt); background: var(--surface); color: var(--text); }
+.opt.alt.on .ot, .opt.alt.on .sm { color: var(--text-muted); }
+.opt.walk { border-style: dashed; } .opt.walk.on { border: 2px solid var(--route-walk); background: var(--warn-soft); color: var(--on-warn-soft); }
+.opt.walk.on .ot { color: var(--on-warn-soft); }
+.backline { margin: -4px 0 10px; font-size: var(--text-sm); color: var(--text-muted); }
+.back2 { display: inline-flex; align-items: center; gap: 4px; }
+
+/* timeline */
+ol.tl { list-style: none; padding: 0; margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+ol.tl > li { border-bottom: 1px solid var(--border); } ol.tl > li:last-child { border-bottom: 0; }
+li.ride { display: flex; gap: 12px; align-items: center; padding: 12px 14px; }
+li.ride .ic { font-size: 20px; width: 28px; text-align: center; flex: none; }
+li.ride b { font-weight: 600; }
+.t { flex: none; width: 64px; font-size: var(--text-sm); font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.rowbtn { all: unset; box-sizing: border-box; display: flex; gap: 12px; align-items: center; width: 100%; padding: 12px 14px; cursor: pointer; min-height: 64px; }
+.rowbtn:hover { background: var(--surface-2); }
+.rowbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.rowbtn .body { flex: 1; min-width: 0; } .rowbtn b { font-weight: 600; }
+.rowbtn .st, .st { display: block; font-size: var(--text-sm); color: var(--text-muted); }
+.st.ok { color: var(--text); } .st .dt { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.st.ok .dt { background: var(--accent-ink); } .st.bad .dt { border: 2px solid var(--text-muted); }
+.num { flex: none; width: 28px; height: 28px; border-radius: 50%; font-size: var(--text-xs); font-weight: 700; display: grid; place-items: center;
+       background: var(--pin-fill); color: var(--pin-text); }
+li.stepli.open .num { background: var(--pin-active-fill); color: var(--pin-active-text); box-shadow: 0 0 0 2px var(--pin-active-ring); }
+.thumb { width: 72px; height: 48px; object-fit: cover; border-radius: 8px; flex: none; }
+.chev { flex: none; font-size: var(--text-xs); color: var(--text-muted); }
+li.stepli.open { background: var(--surface-2); }
+li.stepli .step { margin: 0 10px 12px; }
+
+/* step detail */
+.step { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.pic { position: relative; background: var(--surface-2); }
+.pic img, .pic video { width: 100%; display: block; }
+.pic .lbl { position: absolute; left: 10px; top: 10px; background: var(--media-scrim); color: var(--on-media); font-size: var(--text-xs);
+            font-weight: 600; padding: 4px 10px; border-radius: var(--radius-pill); backdrop-filter: blur(6px); }
+.status { padding: 10px 14px 0; font-size: var(--text-sm); }
+.status.ok { margin: 10px 12px 0; padding: 10px 12px; background: var(--accent-soft); color: var(--on-accent-soft);
+             border-left: 3px solid var(--accent-ink); border-radius: 0 var(--radius-control) var(--radius-control) 0; animation: wk-in var(--dur) var(--ease); }
+.status.seen { margin: 10px 12px 0; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-control); }
+.status.seen b { font-weight: 650; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: var(--radius-control); flex-wrap: wrap; }
+.seg button { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); font-weight: 600; font-size: var(--text-sm); }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-card); }
+:root[data-theme="dark"] .seg button[aria-pressed="true"] { background: var(--border-strong); }
+.cibtn { margin-left: auto; height: 40px; padding: 0 14px; border-radius: var(--radius-control); background: var(--surface); color: var(--text);
+         border: 1px solid var(--border-input); font-weight: 600; font-size: var(--text-sm); }
+.cibtn:hover { background: var(--surface-2); }
+form.ci { display: none; gap: 14px; padding: 4px 12px 14px; } form.ci.show { display: grid; }
+fieldset.chips { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+fieldset.chips legend { font-size: var(--text-sm); font-weight: 600; color: var(--text-muted); padding: 0; margin-bottom: 6px; width: 100%; }
+fieldset.chips label span { display: inline-block; min-height: 40px; line-height: 22px; padding: 9px 14px; border-radius: var(--radius-pill);
+       border: 1px solid var(--border-input); background: var(--surface); color: var(--text); cursor: pointer; font-size: var(--text-sm); }
+fieldset.chips label span:hover { background: var(--surface-2); }
+fieldset.chips input:checked + span { background: var(--accent); color: var(--on-accent); border-color: var(--accent-edge); font-weight: 650; }
+fieldset.chips input:focus-visible + span, .ciact .cam:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ciact { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.cam { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: var(--radius-control); border: 1px dashed var(--border-input);
+       font-weight: 600; font-size: var(--text-sm); cursor: pointer; background: var(--surface); color: var(--text); }
+.cipv { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+.ciact .send { margin-left: auto; height: 44px; padding: 0 18px; border-radius: var(--radius-control); border: 1px solid var(--text);
+               background: var(--text); color: var(--bg); font-weight: 650; }
+details.how { margin: 0 12px 12px; font-size: var(--text-sm); color: var(--text-muted); }
+details.how summary { cursor: pointer; color: var(--info); font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+details.how ul { padding-left: 18px; color: var(--text); }
+details.how code { display: block; white-space: pre-wrap; background: var(--surface-2); color: var(--text); padding: 10px; border-radius: 8px;
+                   font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+details.picked { margin-top: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+details.picked summary { font-weight: 650; cursor: pointer; min-height: 32px; }
+.tw { overflow-x: auto; } details.picked table { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
+details.picked th, details.picked td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+details.picked tr.pick td { background: var(--accent-soft); color: var(--on-accent-soft); }
+.zoomout { margin: 10px; height: 36px; padding: 0 14px; border-radius: var(--radius-control); background: var(--surface); color: var(--text);
+           border: 1px solid var(--border-input); box-shadow: var(--shadow-pop); font-weight: 600; font-size: var(--text-sm); }
+.foot { font-size: var(--text-xs); color: var(--text-muted); margin-top: 24px; }
+.gmw { color: #16132B; }   /* text inside Google's white info windows, in both themes */
 </style>
 </head>
-<body><div class="wrap">
-<h1>Stopwise</h1>
-<p class="tag">Smarter stops, better waits.</p>
+<body>
+<div class="phone" id="phone">
 
-<form class="trip" id="trip" aria-label="Plan a trip">
-  <div><label for="o">From</label><input id="o" name="origin" value="880 W Maude Ave, Sunnyvale, CA 94085"></div>
-  <div><label for="d">To</label><input id="d" name="destination" value="Santa Clara University, Santa Clara, CA"></div>
-  <div><label for="t">Leave at</label><input id="t" name="time" value="19:00"></div>
-  <button>Plan</button>
-</form>
-<div id="status" role="status" aria-live="polite"></div>
-<main id="out"></main>
+<!-- ===== 1. Landing ===== -->
+<section class="screen" id="landing" aria-label="Welcome">
+  <svg class="land-map" viewBox="0 0 400 560" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+    <rect class="blk" x="0" y="0" width="400" height="560"/>
+    <g>
+      <line class="st" x1="0" y1="90" x2="400" y2="70"/><line class="st" x1="0" y1="250" x2="400" y2="230"/>
+      <line class="st" x1="0" y1="410" x2="400" y2="390"/><line class="st" x1="70" y1="0" x2="90" y2="560"/>
+      <line class="st" x1="230" y1="0" x2="250" y2="560"/><line class="st" x1="360" y1="0" x2="380" y2="560"/>
+      <line class="st2" x1="0" y1="170" x2="400" y2="150"/><line class="st2" x1="0" y1="330" x2="400" y2="310"/>
+      <line class="st2" x1="150" y1="0" x2="170" y2="560"/><line class="st2" x1="300" y1="0" x2="320" y2="560"/>
+      <line class="st2" x1="0" y1="500" x2="400" y2="300"/>
+    </g>
+    <path class="g" d="M112 268 L 108 168 L 240 152 L 236 48"/>
+    <path class="rc" d="M112 268 L 163 262 L 158 162 L 240 155 L 236 48"/>
+    <path class="r" d="M112 268 L 163 262 L 158 162 L 240 155 L 236 48"/>
+    <circle class="stop" cx="160" cy="212" r="8"/>
+    <circle class="pin" cx="112" cy="268" r="15"/><text class="pint" x="112" y="268">A</text>
+    <circle class="pin" cx="236" cy="48" r="15"/><text class="pint" x="236" y="48">B</text>
+  </svg>
+  <div class="land-fade"></div>
+  <div class="land-top">
+    <div class="wordmark"><span class="mark"><i></i></span>Stopwise</div>
+    <button class="icon-btn themebtn" type="button"></button>
+  </div>
+  <div class="land-body">
+    <h1>Stopwise</h1>
+    <div class="tl1">Smarter stops, better waits.</div>
+    <p class="lead">See every walk and every stop at the time you'll be there, before you leave.</p>
+    <button class="btn btn-primary" id="start" type="button">Get started</button>
+    <div class="land-note">Images by PAN 2 · Routes by Google</div>
+  </div>
+</section>
+
+<!-- ===== 2. Plan a trip ===== -->
+<section class="screen" id="planScreen" aria-label="Plan a trip">
+  <div class="bar">
+    <div class="ttl"><div class="wordmark"><span class="mark"><i></i></span>Stopwise</div></div>
+    <button class="icon-btn themebtn" type="button"></button>
+  </div>
+  <div class="pad">
+    <div class="hello">Where are you<br><span class="brandtxt">heading?</span></div>
+    <form class="planbox" id="trip" aria-label="Plan a trip">
+      <div class="where">
+        <div class="fld"><span class="ico a" aria-hidden="true"></span><label for="o">From</label>
+          <input class="input" id="o" name="origin" value="880 W Maude Ave, Sunnyvale, CA 94085" autocomplete="off"></div>
+        <div class="fld"><span class="ico b" aria-hidden="true"></span><label for="d">To</label>
+          <input class="input" id="d" name="destination" value="Santa Clara University, Santa Clara, CA" autocomplete="off"></div>
+      </div>
+      <div class="when2">
+        <div class="fld"><label for="dt">Date</label><input class="input" id="dt" name="date" type="date">
+          <svg class="fi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+        <div class="fld"><label for="t">Leave at</label><input class="input" id="t" name="time" type="time" value="19:00">
+          <svg class="fi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+      </div>
+      <button class="btn btn-primary" id="go">Show my stops</button>
+    </form>
+    <div id="status" role="status" aria-live="polite"></div>
+
+    <div class="recent-h"><h2>Recent trips</h2></div>
+    <ul class="recent" id="recent"></ul>
+  </div>
+</section>
+
+<!-- ===== 3. Your trip ===== -->
+<section class="screen" id="tripScreen" aria-label="Your trip">
+  <div class="bar line">
+    <button class="icon-btn" id="back" type="button" aria-label="Back to trip planner">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="ttl"><b id="tripTitle">Your trip</b><span id="tripSub"></span></div>
+    <button class="icon-btn themebtn" type="button"></button>
+  </div>
+  <div class="pad"><main id="out"></main></div>
+</section>
+
 </div>
 
 <script>
@@ -111,14 +448,69 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 const R = n => Math.round(n);
 let rep = null, focus = 'pick', map = null, views = {}, gopt = 0, showWalk = false, alt = null;
 
+// ---------- screens (presentation only) ----------
+function show(name, push) {
+  for (const id of ['landing', 'planScreen', 'tripScreen']) $('#' + id).classList.toggle('on', id === name);
+  $('#phone').scrollTop = 0; window.scrollTo(0, 0);
+  if (push) history.pushState({s: name}, '');
+}
+window.addEventListener('popstate', e => { const s = (e.state && e.state.s) || 'landing'; show(s); if (s === 'tripScreen' && rep) draw(); });
+$('#start').onclick = () => show('planScreen', true);
+$('#back').onclick = () => (history.state && history.state.s === 'tripScreen') ? history.back() : show('planScreen');
+
+// ---------- theme ----------
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+function paintThemeButtons() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.querySelectorAll('.themebtn').forEach(b => { b.innerHTML = dark ? SUN : MOON;
+    b.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); b.setAttribute('aria-pressed', dark); });
+}
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('wk-theme', theme); } catch (e) {}
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#0E1220' : '#F5F6FA');
+  paintThemeButtons();
+  if (rep && $('#map') && $('#tripScreen').classList.contains('on')) draw();   // map colours come from the theme
+}
+document.querySelectorAll('.themebtn').forEach(b => b.onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+paintThemeButtons();
+
+// ---------- recent trips (saved: they open instantly, no cost) ----------
+const SF = 'Salesforce Tower, 415 Mission St, San Francisco, CA', MACYS = "Macy's Union Square, 170 O'Farrell St, San Francisco, CA";
+const RECENT = [
+  {from: SF, to: MACYS, time: '21:00', date: '2026-12-13', title: 'Salesforce Tower → Macy’s Union Square', sub: 'San Francisco · 9:00 PM', night: true},
+  {from: SF, to: MACYS, time: '09:00', date: '2026-12-14', title: 'Salesforce Tower → Macy’s Union Square', sub: 'San Francisco · 9:00 AM, Mon Dec 14', night: false},
+];
+const MOONI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+const SUNI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+$('#recent').innerHTML = RECENT.map((x, k) => `<li><button class="rtrip" type="button" data-recent="${k}">
+  <span class="ri ${x.night ? 'night' : 'day'}" aria-hidden="true">${x.night ? MOONI : SUNI}</span><span class="rb"><b>${x.title}</b><span class="sm">${x.sub}</span></span>
+  <span class="chev" aria-hidden="true">›</span></button></li>`).join('');
+document.querySelectorAll('[data-recent]').forEach(b => b.onclick = () => {
+  const x = RECENT[+b.dataset.recent];
+  $('#o').value = x.from; $('#d').value = x.to; $('#t').value = x.time; $('#dt').value = x.date;
+  $('#trip').requestSubmit();
+});
+$('#dt').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+const kc = ic => ic === '🚶' ? 'k-walk' : ic === '⏱️' ? 'k-wait' : ic === '📍' ? 'k-end' : 'k-ride';   // icon tint by step kind
+const short = s => String(s || '').split(',')[0];
+
 async function run(extra = {}) {
-  const f = new FormData($('#trip'));
+  const f = new FormData($('#trip')), go = $('#go');
+  $('#status').className = '';
   $('#status').textContent = extra.force ? 'Updating with your check-in…' : 'Finding your route and showing each step at your time… A new trip takes about 2–3 minutes the first time; after that it opens instantly.';
+  go.setAttribute('aria-busy', 'true'); go.innerHTML = '<span class="spin" aria-hidden="true"></span>Finding your stops…';
   const r = await fetch('/api/run', {method: 'POST', headers: {'content-type': 'application/json'},
-    body: JSON.stringify({origin: f.get('origin'), destination: f.get('destination'), time: f.get('time'), mode: 'transit', ...extra})}).then(r => r.json());
-  if (!r.ok) { $('#status').textContent = 'Sorry, that trip could not be planned. Try another address or time.'; console.log(r.log); return; }
+    body: JSON.stringify({origin: f.get('origin'), destination: f.get('destination'), time: f.get('time'), mode: 'transit', ...extra})}).then(r => r.json()).catch(() => ({ok: false}));
+  go.removeAttribute('aria-busy'); go.textContent = 'Show my stops';
+  if (!r.ok) { $('#status').className = 'err'; $('#status').textContent = 'Sorry, that trip could not be planned. Try another address or time.'; console.log(r.log); return; }
   $('#status').textContent = '';
   rep = r.report; views = {}; openRow = null;
+  $('#tripTitle').textContent = `${short(f.get('origin'))} → ${short(f.get('destination'))}`;
+  if (!$('#tripScreen').classList.contains('on')) show('tripScreen', true);
   render();
 }
 $('#trip').onsubmit = e => { e.preventDefault(); focus = 'pick'; showWalk = false; gopt = 0; alt = null; run(); };
@@ -132,62 +524,73 @@ function render() {
   const g = rep.routes.google, w = rep.routes.pick, on = rep.one_number;
   const o = [];
   const day = new Date(rep.case.depart.slice(0, 19)).toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'});
+  $('#tripSub').textContent = `${new Date(rep.case.depart.slice(0, 19)).toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})} · leave ${w.leave}`;
   // Weather and light at the start of the trip, from the first step's Open-Meteo forecast.
   const f = (w.stretches[0] || {}).facts;
   const wx = f ? ` · ${f.raining ? '🌧️ Rain' : f.sky === 'clear' ? (f.dark ? '🌙 Clear' : '☀️ Clear') : '☁️ ' + esc(f.sky[0].toUpperCase() + f.sky.slice(1))}, ${Math.round(f.temp_c * 9 / 5 + 32)}°F`
-    + `${f.rain_pct ? ` · rain chance ${f.rain_pct}%` : ''}${f.aqi != null ? ` · Air quality ${f.aqi} (${aqiWord(f.aqi)})` : ''}`
+    + `${f.rain_pct ? ` · rain chance ${f.rain_pct}%` : ''}${f.aqi != null ? ` · ${f.aqi > 100 ? `<span class="chip chip-warn">Air quality ${f.aqi} (${aqiWord(f.aqi)})</span>` : `Air quality ${f.aqi} (${aqiWord(f.aqi)})`}` : ''}`
     + ` · ${f.dark ? 'dark' : 'daylight'} (sunset ${to12(f.sunset)})` : '';
-  o.push(`<p class="when"><b>${day}</b>${wx}</p>`);
+  o.push(`<div id="map" role="img" aria-label="Map of the ${focus === 'google' ? 'Google' : 'Stopwise'} route"></div>`);
+  const wxc = f ? [`<span class="chip c-sky">${f.raining ? '🌧️ Rain' : f.sky === 'clear' ? (f.dark ? '🌙 Clear' : '☀️ Clear') : '☁️ ' + esc(f.sky[0].toUpperCase() + f.sky.slice(1))}, ${Math.round(f.temp_c * 9 / 5 + 32)}°F</span>`,
+    f.rain_pct ? `<span class="chip c-sky">Rain chance ${f.rain_pct}%</span>` : '',
+    f.aqi != null ? `<span class="chip ${f.aqi > 100 ? 'chip-warn' : 'c-air'}">Air quality ${f.aqi} · ${aqiWord(f.aqi)}</span>` : '',
+    `<span class="chip c-dark">${f.dark ? 'Dark' : 'Daylight'} · sunset ${to12(f.sunset)}</span>`].join('') : '';
+  o.push(`<div class="wx" aria-label="Conditions"><span class="chip c-day">${day}</span>${wxc}</div>`);
+  o.push(`<div class="vs"><span>Tap a card to compare</span></div>`);
   o.push(`<div class="cards" role="group" aria-label="Choose a route">
     <button class="card g ${focus === 'google' ? 'on' : ''}" data-role="google" aria-pressed="${focus === 'google'}">
-      <div class="who">Google’s pick</div><div class="mins">${g.minutes} min</div><div>${g.leave} → ${g.arrive}</div><div>${legs(g)}</div>
-      <div class="out">${R(g.stuck_outside_min)} min outside with nothing open</div>${perSpot(g)}</button>
+      <div class="who"><span class="sw google"></span>Google’s pick</div>
+      <div class="big">${R(g.stuck_outside_min)} min</div><span class="unit">outside with nothing open</span>
+      <div><b>${g.minutes} min trip</b></div><div class="meta">${g.leave} → ${g.arrive}</div><div class="meta">${legs(g)}</div>${perSpot(g)}</button>
     <button class="card w ${focus === 'pick' ? 'on' : ''}" data-role="pick" aria-pressed="${focus === 'pick'}">
-      <div class="who">Stopwise · recommended</div><div class="mins">${w.minutes} min</div><div>${w.leave} → ${w.arrive}</div><div>${legs(w)}</div>
-      <div class="out">${R(w.stuck_outside_min)} min outside with nothing open</div>${perSpot(w)}
+      <div class="who"><span class="sw hero"></span>Stopwise · recommended</div>
+      <div class="big">${R(w.stuck_outside_min)} min</div><span class="unit">outside with nothing open</span>
+      <div><b>${w.minutes} min trip</b></div><div class="meta">${w.leave} → ${w.arrive}</div><div class="meta">${legs(w)}</div>${perSpot(w)}
       <div class="why">${w.same_as_google ? 'Google’s route is already the best one.' : `${R(on.fewer_min_stuck_outside)} fewer minutes outside, same departure.`}</div></button>
+    <span class="vsb" aria-hidden="true">VS</span>
   </div>`);
-  o.push(`<div id="map" role="img" aria-label="Map of the ${focus === 'google' ? 'Google' : 'Stopwise'} route"></div>`);
   if (focus === 'google') {
     // Google's own top result first (that's the route on Google's card), then the rest by arrival.
     const opts = (rep.google_options || [g]).slice().sort((a, b) => (b.is_google_first ? 1 : 0) - (a.is_google_first ? 1 : 0)), sel = opts[gopt] || g;
-    o.push(`<h2>Google's options</h2><ol class="opts" aria-label="Google route options">${opts.map((x, k) => {
+    o.push(`<h2>Google's options</h2><p class="sm" style="margin:-6px 0 10px">Google's options, as shown in Maps.</p><ol class="opts" aria-label="Google route options">${opts.map((x, k) => {
       const ours = x.leave === w.leave && x.arrive === w.arrive && x.legs === w.legs && !w.same_as_google;
       return `<li><button class="opt ${k === gopt ? 'on' : ''}" data-opt="${k}" aria-pressed="${k === gopt}">
-        <span class="om">${x.minutes} min</span><span class="ot">${x.leave} → ${x.arrive}</span>
-        <span class="ol">${legs(x)}</span>${x.is_google_first ? '<span class="otag">Google’s pick</span>' : ''}${ours ? '<span class="otag w">Stopwise pick</span>' : ''}</button></li>`;
+        <span class="sw google"></span><span class="om">${x.minutes} min</span><span class="ot">${x.leave} → ${x.arrive}</span>
+        ${x.is_google_first ? '<span class="otag g">Google’s pick</span>' : ''}${ours ? '<span class="otag">Stopwise pick</span>' : ''}
+        <span class="ol">${legs(x)}</span></button></li>`;
     }).join('')}</ol>`);
     o.push(`<h2>Route</h2>`);
     o.push(plainTimeline(sel));
   } else {
     o.push(`<h2>Stopwise's route</h2><ol class="opts" aria-label="Stopwise route"><li><div class="opt on w">
-        <span class="om">${w.minutes} min</span><span class="ot">${w.leave} → ${w.arrive}</span>
-        <span class="ol">${legs(w)}</span><span class="otag w">${w.same_as_google ? 'Same as Google' : R(on.fewer_min_stuck_outside) + ' fewer min outside'}</span></div></li></ol>`);
+        <span class="sw pick"></span><span class="om">${w.minutes} min</span><span class="ot">${w.leave} → ${w.arrive}</span>
+        <span class="otag w">${w.same_as_google ? 'Same as Google' : R(on.fewer_min_stuck_outside) + ' fewer min outside'}</span><span class="ol">${legs(w)}</span></div></li></ol>`);
     // A walking option is the same walk as "Walk instead": show it once, there, with its tag.
     const isWalk = x => !x.segments.some(sg => sg.kind === 'ride');
     const walkLit = (rep.others || []).some(x => isWalk(x) && x.best_lit);
     const others = (rep.others || []).filter(x => !(isWalk(x) && rep.walk));
     if (others.length) o.push(`<h3 class="sub">Other good options</h3><ol class="opts" aria-label="Other good options">${others.map((x, k) =>
       `<li><button class="opt alt ${alt === k ? 'on' : ''}" data-alt="${k}" aria-pressed="${alt === k}">
-        <span class="om">${x.minutes} min</span><span class="ot">${x.leave} → ${x.arrive}</span><span class="ol">${legs(x)}
-        <span class="sm" style="display:block">${R(x.stuck_outside_min)} min outside with nothing open${SHOW_LAMPS && x.lights && x.lights.counted ? ` · 💡 about ${Math.round(x.lights.total / x.lights.counted)} lights per spot` : ''}</span></span>
-        ${SHOW_LAMPS && x.best_lit ? '<span class="otag l">💡 Best lit</span>' : ''}<span class="chev" aria-hidden="true">${alt === k ? '▲' : '▼'}</span></button>
+        <span class="sw alt"></span><span class="om">${x.minutes} min</span><span class="ot">${x.leave} → ${x.arrive}</span>
+        ${SHOW_LAMPS && x.best_lit ? '<span class="otag l">💡 Best lit</span>' : ''}<span class="chev" aria-hidden="true">${alt === k ? '▲' : '▼'}</span>
+        <span class="ol">${legs(x)}
+        <span class="sm" style="display:block">${R(x.stuck_outside_min)} min outside with nothing open${SHOW_LAMPS && x.lights && x.lights.counted ? ` · 💡 about ${Math.round(x.lights.total / x.lights.counted)} lights per spot` : ''}</span></span></button>
         </li>`).join('')}</ol>`);
     const wk = rep.walk;
-    if (wk) o.push(`<ol class="opts" aria-label="Walking instead"><li><button class="opt walk ${showWalk ? 'on' : ''}" data-walk aria-pressed="${showWalk}">
-        <span class="om">${dur(wk.minutes)}</span><span class="ot">${wk.leave} → ${wk.arrive}</span>
-        <span class="ol">🚶 Walk instead${wk.stuck_outside_min == null ? '' : ` · ${R(wk.stuck_outside_min)} min outside with nothing open`}</span>
-        ${SHOW_LAMPS && walkLit ? '<span class="otag l">💡 Best lit</span>' : ''}<span class="chev" aria-hidden="true">${showWalk ? '▲' : '▼'}</span></button>
+    if (wk) o.push(`<h3 class="sub">Or walk</h3><ol class="opts" aria-label="Walking instead"><li><button class="opt walk ${showWalk ? 'on' : ''}" data-walk aria-pressed="${showWalk}">
+        <span class="sw walk"></span><span class="om">${dur(wk.minutes)}</span><span class="ot">${wk.leave} → ${wk.arrive}</span>
+        ${SHOW_LAMPS && walkLit ? '<span class="otag l">💡 Best lit</span>' : ''}<span class="chev" aria-hidden="true">${showWalk ? '▲' : '▼'}</span>
+        <span class="ol">🚶 Walk instead${wk.stuck_outside_min == null ? '' : ` · ${R(wk.stuck_outside_min)} min outside with nothing open`}</span></button>
 </li></ol>`);
     const pickedAlt = alt !== null ? others[alt] : null;
     if (pickedAlt || (showWalk && wk)) {
       const x = pickedAlt || wk;
       o.push(`<h2>Your route: ${pickedAlt ? legs(x) : '🚶 Walk'} · ${dur(x.minutes)}</h2>
-        <p style="margin:-4px 0 10px">${R(x.stuck_outside_min) ?? '—'} min outside with nothing open. Shown in ${pickedAlt ? 'blue' : 'purple'} on the map.
-        Images at your time are made for the recommended route only. <button class="linkbtn" data-back>Back to recommended route</button></p>`);
+        <p class="backline">${R(x.stuck_outside_min) ?? '—'} min outside with nothing open. Highlighted on the map.
+        Images at your time are made for the recommended route only.<br><button class="linkbtn back2" data-back>‹ Back to recommended route</button></p>`);
       o.push(pickedAlt ? plainTimeline(x) : walkTimeline(x));
     } else {
-      o.push(`<h2>Your route</h2><p style="margin:-4px 0 10px">Tap a walk or a stop to see it at the time you'll be there.</p>`);
+      o.push(`<h2>Your route</h2><p class="backline">Tap a walk or a stop to see it at the time you'll be there.</p>`);
       o.push(timeline(w));
     }
   }
@@ -199,7 +602,7 @@ function render() {
 
 // Google's route in the same trip-list layout, but plain: no images, no PAN 2.
 function plainTimeline(r) {
-  const row = (t, ic, title, sub) => `<li class="ride"><span class="t">${t}</span><span class="ic" aria-hidden="true">${ic}</span>
+  const row = (t, ic, title, sub) => `<li class="ride"><span class="t">${t}</span><span class="ic ${kc(ic)}" aria-hidden="true">${ic}</span>
     <div><b>${title}</b>${sub ? `<div class="sm">${sub}</div>` : ''}</div></li>`;
   const rows = r.segments.map((sg, k) => {
     if (sg.kind === 'walk') {
@@ -232,13 +635,13 @@ function timeline(r) {
     else if (sg.kind === 'wait') take('wait', sg.start);
     else if (sg.kind === 'ride') {
       if (!(k && r.segments[k - 1].kind === 'wait')) take('board', sg.start);
-      rows.push(`<li class="ride"><span class="t">${sg.start}</span><span class="ic" aria-hidden="true">${icon(sg.vehicle)}</span>
+      rows.push(`<li class="ride"><span class="t">${sg.start}</span><span class="ic k-ride" aria-hidden="true">${icon(sg.vehicle)}</span>
         <div><b>${/RAIL|TRAIN/.test(sg.vehicle || '') ? 'Caltrain' : 'Bus ' + esc(sg.line)}</b> · ${sg.minutes} min<div class="sm">${esc(sg.from)} → ${esc(sg.to)}</div></div></li>`);
       take('alight', sg.end);
     }
   });
   steps.forEach((s, i) => { if (!used.has(i)) rows.push(stepRow(s, i)); });   // anything not matched still shows
-  rows.push(`<li class="ride"><span class="t">${r.arrive}</span><span class="ic" aria-hidden="true">📍</span><div><b>Arrive</b></div></li>`);
+  rows.push(`<li class="ride"><span class="t">${r.arrive}</span><span class="ic k-end" aria-hidden="true">📍</span><div><b>Arrive</b></div></li>`);
   return `<ol class="tl">${rows.join('')}</ol>`;
 }
 
@@ -252,9 +655,9 @@ function stepRow(s, i) {
   return `<li class="stepli ${isOpen ? 'open' : ''}" id="spot${i}">
     <button class="rowbtn" data-row="${i}" aria-expanded="${isOpen}" aria-controls="panel${i}">
       <span class="t">${s.time}</span>
-      <span class="num" style="background:${bad(s) ? 'var(--stuck)' : 'var(--w)'}" aria-hidden="true">${i + 1}</span>
+      <span class="num" aria-hidden="true">${i + 1}</span>
       <span class="body"><b>${esc(what)}</b>${s.minutes ? ` · ${R(s.minutes) || 1} min` : ''}
-        <span class="st ${bad(s) ? 'bad' : 'ok'}">● ${status}</span>${lamp(s.lights)}</span>
+        <span class="st ${bad(s) ? 'bad' : 'ok'}"><span class="dt" aria-hidden="true"></span>${status}</span>${lamp(s.lights)}</span>
       ${thumb ? `<img class="thumb" src="${thumb}" alt="">` : ''}
       <span class="chev" aria-hidden="true">${isOpen ? '▲' : '▼'}</span>
     </button>
@@ -267,31 +670,29 @@ function step(s, i) {
   const what = s.label.replace('Walking along', 'Walk along').replace('Waiting at', 'Wait at');
   let pic;
   if (v === 'mine' && s.checkin_photo) pic = `<img src="${media(s.checkin_photo)}" alt="Check-in photo of ${esc(s.where)}"><span class="lbl">Check-in photo</span>`;
-  else if (c && v === 'sim') pic = `<img src="${media(c.folder + '/last_frame.png')}" alt="${esc(what)} at ${s.time}, simulated"><span class="lbl">${s.time} · simulated</span>`;
-  else if (c && v === 'play') pic = `<video src="${media(c.folder + '/output.mp4')}" autoplay muted playsinline controls aria-label="Time-lapse to ${s.time}"></video><span class="lbl">Time-lapse to ${s.time} · simulated</span>`;
+  else if (c && v === 'sim') pic = `<img src="${media(c.folder + '/last_frame.png')}" alt="${esc(what)} at ${s.time}, simulated"><span class="lbl">PAN 2 image · ${s.time}</span>`;
+  else if (c && v === 'play') pic = `<video src="${media(c.folder + '/output.mp4')}" autoplay muted playsinline controls aria-label="Time-lapse to ${s.time}"></video><span class="lbl">Time-lapse to ${s.time} · PAN 2</span>`;
   else if (s.photo) pic = `<img src="${media(s.photo.path)}" alt="Real photo of ${esc(s.where)}"><span class="lbl">Real photo${c ? '' : ' (preview not available)'}</span>`;
   else pic = '';
-  const near = s.suggest[0];
-  const status = bad(s) ? `Nothing open nearby${s.stuck_min > 0 ? ` · ${s.stuck_min} min outside` : ''}`
-    : near ? `${esc(near.name)} is open${near.open_until ? ' until ' + near.open_until : ''} · ${near.walk_min} min walk` : 'Something open nearby';
   const ci = Object.entries(s.checkins.answers).map(([k, x]) => `${k === 'lit' ? 'Lighting' : k === 'open' ? 'Open' : 'Shelter'}: ${esc(x.value)}`).join(' · ');
   const last = Object.values(s.checkins.answers).map(x => x.sent).filter(Boolean).sort().at(-1);   // newest check-in
   const more = s.suggest.slice(1).map(x => `${esc(x.name)} (until ${x.open_until || '—'}, ${x.walk_min} min)`).join(' · ');
   return `<section class="step" aria-label="${esc(what)} at ${s.time}">
     <div class="pic">${pic}</div>
-    ${more ? `<div class="status" style="font-weight:400">Also open nearby: ${more}</div>` : ''}
-    ${thanks === i ? `<div class="status ok" role="status">✓ Thanks, your check-in is added.</div>` : ''}
-    ${ci ? `<div class="status" style="font-weight:400">${last ? `Checked in ${ago(last)}` : 'Checked in'}${s.checkins.count > 1 ? ` (${s.checkins.count} check-ins)` : ''}: ${ci}</div>` : ''}
+    ${more ? `<div class="status sm">Also open nearby: ${more}</div>` : ''}
+    ${thanks === i ? `<div class="status ok" role="status">Thanks, your check-in is added.</div>` : ''}
+    ${ci ? `<div class="status seen"><b>${last ? `Checked in ${ago(last)}` : 'Checked in'}</b>${s.checkins.count > 1 ? ` (${s.checkins.count} check-ins)` : ''}: ${ci}</div>` : ''}
     <div class="row">
+      ${c || s.checkin_photo ? `<div class="seg" role="group" aria-label="What to show">
       ${c ? `<button data-view="${key}:sim" aria-pressed="${v === 'sim'}">At ${s.time}</button>
              <button data-view="${key}:play" aria-pressed="${v === 'play'}">▶ Time-lapse</button>
              ${s.photo ? `<button data-view="${key}:real" aria-pressed="${v === 'real'}">Real photo</button>` : ''}` : ''}
-      ${s.checkin_photo ? `<button data-view="${key}:mine" aria-pressed="${v === 'mine'}">Check-in photo</button>` : ''}
-      <button data-ci="${i}" aria-expanded="false" aria-controls="ci${i}">Check in here</button>
+      ${s.checkin_photo ? `<button data-view="${key}:mine" aria-pressed="${v === 'mine'}">Check-in photo</button>` : ''}</div>` : ''}
+      <button class="cibtn" data-ci="${i}" aria-expanded="false" aria-controls="ci${i}">Check in here</button>
     </div>
     <form class="ci" id="ci${i}" data-step="${i}" data-where="${esc(s.where)}" data-time="${to24(s.time)}" aria-label="Check in at ${esc(s.where)}">
       ${chips(i, 'lit', 'Lighting', [['bright', '☀️ Bright'], ['dim', '🌗 Dim'], ['dark', '🌑 Dark']])}
-      ${chips(i, 'open', 'Anything open?', [['yes', '🏪 Yes'], ['no', '🚫 No']])}
+      ${chips(i, 'open', 'Anything open?', [['yes', '🏪 Yes'], ['no', 'No']])}
       ${chips(i, 'shelter', 'Shelter', [['covered', '⛱️ Covered'], ['seating only', '🪑 Seat only'], ['none', 'None']])}
       <div class="ciact">
         <label class="cam" for="ph${i}">📷 Add photo</label>
@@ -308,6 +709,8 @@ function step(s, i) {
   </section>`;
 }
 
+const goTo = el => el && el.scrollIntoView({block: 'start', behavior: 'smooth'});
+
 function wire() {
   document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => { focus = b.dataset.role; openRow = null; gopt = 0; render(); });
   document.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => { gopt = +b.dataset.opt; render(); });
@@ -317,7 +720,7 @@ function wire() {
   document.querySelectorAll('[data-walk]').forEach(b => b.onclick = () => { showWalk = !showWalk; alt = null; render();
   });
   document.querySelectorAll('[data-row]').forEach(b => b.onclick = () => { const i = +b.dataset.row;
-    openRow = openRow === i ? null : i; thanks = null; render(); document.getElementById('spot' + i)?.scrollIntoView({block: 'start', behavior: 'smooth'}); });
+    openRow = openRow === i ? null : i; thanks = null; render(); goTo(document.getElementById('spot' + i)); });
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { const [k, v] = b.dataset.view.split(':'); views[k] = v; render();
     document.getElementById('spot' + k.slice(1))?.scrollIntoView({block: 'nearest'}); });
   document.querySelectorAll('[data-ci]').forEach(b => b.onclick = () => { const f = $('#ci' + b.dataset.ci); f.classList.toggle('show');
@@ -349,7 +752,6 @@ function wire() {
 const chips = (i, name, label, opts) => `<fieldset class="chips"><legend>${label}</legend>${opts.map(([v, t]) =>
   `<label><input type="radio" class="vh" name="${name}" value="${v}"><span>${t}</span></label>`).join('')}</fieldset>`;
 
-// US AQI bands (EPA).
 // Street lights, counted in real Street View photos (never in the simulated images). Shown only when some were seen.
 const SHOW_LAMPS = false;   // lamp counts from photos weren't repeatable enough to show (verified Dec 13)
 const lamp = l => !SHOW_LAMPS ? '' : l && l.street_lights > 0 ? `<span class="lt">💡 ${l.street_lights} street light${l.street_lights > 1 ? 's' : ''}${l.shop_lighting === 'lots' ? ' · shops lit' : ''}</span>` : '';
@@ -362,20 +764,20 @@ function howPicked(c) {
   const name = x => esc(x.legs.replace(/walk \d+ min → |→ walk \d+ min$/g, '').replace(/\(\d+ min\)/g, '').replace(/^walk (\d+) min$/, 'Walk $1 min'));
   const rows = c.routes.map(x => `<tr class="${x.role}"><td>${x.leave}</td><td>${name(x)}</td><td>${x.minutes} min</td>
     <td>${R(x.stuck)} min</td><td>${x.role === 'google' ? gl : x.lights ?? '—'}</td><td>${x.score ? x.score.total : '—'}</td>
-    <td>${x.role === 'google' ? 'Google’s route' : x.role === 'pick' ? '<b>✓ Picked</b>' : !x.same_start ? `Leaves ${x.leave}: not within ${c.same_start_min} min` : !x.fewer_than_google ? 'Not fewer min outside than Google' : x.score ? 'Runner-up' : 'Qualifies; more min outside than the top 4'}</td></tr>`).join('');
+    <td>${x.role === 'google' ? 'Google’s route' : x.role === 'pick' ? '<b>Picked</b>' : !x.same_start ? `Leaves ${x.leave}: not within ${c.same_start_min} min` : !x.fewer_than_google ? 'Not fewer min outside than Google' : x.score ? 'Runner-up' : 'Qualifies; more min outside than the top 4'}</td></tr>`).join('');
   return `<details class="how picked"><summary>How Stopwise picked (${c.routes.length} routes compared)</summary>
     <p><b>1. Who competes</b> (Stride's rule): leaves within ${c.same_start_min} minutes of Google's route, with fewer minutes outside with nothing open.</p>
     <p><b>2. Best balance wins</b>, lowest score: minutes outside with nothing open${c.dark ? ' + 1 point for each street light per spot fewer than the best-lit route' : ''} + 1 point for every 5 minutes longer than the fastest.${c.dark ? '' : ' Street lights are not counted in daylight.'}</p>
     <div class="tw"><table><thead><tr><th>Leaves</th><th>Route</th><th>Trip</th><th>Outside, nothing open</th><th>💡 Lights per spot</th><th>Score</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
-// "just now", "5 min ago", "2 h ago", "3 days ago"
-const ago = iso => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+// "0 sec ago", "45 sec ago", "5 min ago", "2 h ago", "3 days ago"
+const ago = iso => { const s = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 1000)), m = Math.floor(s / 60);
+  return s < 60 ? `${s} sec ago` : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} days ago`; };
 // The walk, street by street, in the trip-list style.
 const walkTimeline = wk => !(wk.by_street || []).length ? plainTimeline(wk) : `<ol class="tl">${wk.by_street.map(x =>
-  `<li class="ride"><span class="t">${x.start}</span><span class="ic" aria-hidden="true">🚶</span><div><b>Walk along ${esc(x.street)}</b> · ${R(x.minutes) || 1} min
-   <span class="st ${x.stuck_min > 0 ? 'bad' : 'ok'}" style="display:block">● ${x.stuck_min > 0 ? `Nothing open nearby · ${x.stuck_min} min outside` : 'Something open nearby'}</span></div></li>`).join('')}
-  <li class="ride"><span class="t">${wk.arrive}</span><span class="ic" aria-hidden="true">📍</span><div><b>Arrive</b></div></li></ol>`;
+  `<li class="ride"><span class="t">${x.start}</span><span class="ic k-walk" aria-hidden="true">🚶</span><div><b>Walk along ${esc(x.street)}</b> · ${R(x.minutes) || 1} min
+   <span class="st ${x.stuck_min > 0 ? 'bad' : 'ok'}"><span class="dt" aria-hidden="true"></span>${x.stuck_min > 0 ? `Nothing open nearby · ${x.stuck_min} min outside` : 'Something open nearby'}</span></div></li>`).join('')}
+  <li class="ride"><span class="t">${wk.arrive}</span><span class="ic k-end" aria-hidden="true">📍</span><div><b>Arrive</b></div></li></ol>`;
 const dur = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 const aqiWord = a => a <= 50 ? 'good' : a <= 100 ? 'moderate' : a <= 150 ? 'unhealthy for sensitive groups' : a <= 200 ? 'unhealthy' : a <= 300 ? 'very unhealthy' : 'hazardous';
 
@@ -384,13 +786,15 @@ function to12(hm) { const [h, m] = hm.split(':').map(Number); return `${h % 12 |
 function to24(s) { const m = s.match(/(\d+):(\d+) ?([AP]M)/); if (!m) return s;
   let h = +m[1] % 12; if (m[3] === 'PM') h += 12; return `${String(h).padStart(2, '0')}:${m[2]}`; }
 
-function drawRoute(r, color, weight, opacity, layer) {
+// ---------- map colours, from the theme ----------
+const dark = () => document.documentElement.dataset.theme === 'dark';
+function drawRoute(r, color, weight, opacity, layer, kind) {
   const pts = [];
   for (const s of r.segments) {
     if (!s.coords.length) continue;
     pts.push(...s.coords);
-    L.polyline(s.coords, {color: '#fff', weight: weight + 5, opacity}).addTo(layer);
-    L.polyline(s.coords, {color, weight, opacity, dashArray: s.kind === 'walk' ? '2 10' : null, lineCap: 'round'})
+    if (kind !== 'google' && opacity === 1) L.polyline(s.coords, {color: css(kind === 'pick' ? '--route-pick-casing' : '--route-casing'), weight: weight + 5, opacity}).addTo(layer);
+    L.polyline(s.coords, {color, weight, opacity, dashArray: kind === 'google' ? '8 8' : (s.kind === 'walk' || kind === 'walk') ? '2 10' : null, lineCap: 'round'})
       .bindTooltip(s.kind === 'ride' ? `${esc(s.line)}: ${esc(s.from)} → ${esc(s.to)}, ${s.start}` : s.kind === 'walk' ? `Walk ${s.minutes} min from ${s.start}` : `Wait ${s.minutes} min`).addTo(layer);
   }
   return pts;
@@ -402,24 +806,24 @@ function drawLeaflet() {
   if (map && map.remove) map.remove();
   $('#map').innerHTML = '';
   map = L.map('map', {scrollWheelZoom: false});
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom: 16, attribution: 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap'}).addTo(map);
+  L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${dark() ? 'Dark' : 'Light'}_Gray_Base/MapServer/tile/{z}/{y}/{x}`, {maxZoom: 16, attribution: 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap'}).addTo(map);
   const layer = L.layerGroup().addTo(map);
   const g = rep.routes.google, w = rep.routes.pick, r = focus === 'google' ? gRoute() : rep.routes[focus];
   const other = focus === 'google' ? w : g;
-  if (other) drawRoute(other, focus === 'google' ? css('--w') : css('--g'), 4, .45, layer);
-  const pts = drawRoute(r, focus === 'google' ? css('--g') : css('--w'), 7, 1, layer);
-  if (alt !== null && rep.others && rep.others[alt] && focus === 'pick') pts.splice(0, pts.length, ...drawRoute(rep.others[alt], '#0369a1', 7, 1, layer));
-  if (showWalk && rep.walk && focus === 'pick') pts.splice(0, pts.length, ...drawRoute(rep.walk, '#7c3aed', 7, 1, layer));
+  if (other) drawRoute(other, focus === 'google' ? css('--route-pick') : css('--route-google'), 4, .55, layer, focus === 'google' ? 'pick' : 'google');
+  const pts = drawRoute(r, focus === 'google' ? css('--route-google') : css('--route-pick'), 6, 1, layer, focus === 'google' ? 'google' : 'pick');
+  if (alt !== null && rep.others && rep.others[alt] && focus === 'pick') pts.splice(0, pts.length, ...drawRoute(rep.others[alt], css('--route-alt'), 6, 1, layer, 'alt'));
+  if (showWalk && rep.walk && focus === 'pick') pts.splice(0, pts.length, ...drawRoute(rep.walk, css('--route-walk'), 6, 1, layer, 'walk'));
   if (focus === 'pick') for (const p of r.points) if (p.stuck)
-    L.circleMarker([p.lat, p.lng], {radius: 4, color: css('--stuck'), weight: 1, fillColor: css('--stuck'), fillOpacity: .9}).bindTooltip(`${p.t}: nothing open within 100 m`).addTo(layer);
+    L.circleMarker([p.lat, p.lng], {radius: 3.5, color: css('--warn'), weight: 1, fillColor: css('--warn'), fillOpacity: .9}).bindTooltip(`${p.t}: nothing open within 100 m`).addTo(layer);
   if (focus === 'pick') for (const pl of r.open_places)
-    L.circleMarker([pl.lat, pl.lng], {radius: 7, color: css('--w'), weight: 3, fillColor: '#fff', fillOpacity: 1})
+    L.circleMarker([pl.lat, pl.lng], {radius: 6, color: css('--accent-ink'), weight: 3, fillColor: css('--surface'), fillOpacity: 1})
       .bindPopup(`<b>${esc(pl.name)}</b><br>${esc(pl.type)}${pl.open_until ? `, open until ${pl.open_until}` : ''}`).addTo(layer);
-  r.stretches.forEach((s, i) => L.marker([s.lat, s.lng], {icon: L.divIcon({className: '', html: `<div class="num" style="box-shadow:0 0 0 3px #fff;background:${bad(s) ? 'var(--stuck)' : 'var(--w)'}">${i + 1}</div>`, iconSize: [26, 26], iconAnchor: [13, 13]})})
-    .bindTooltip(`${i + 1}. ${esc(s.label)}, ${s.time}`).on('click', () => { openRow = i; render(); document.getElementById('spot' + i)?.scrollIntoView({behavior: 'smooth'}); }).addTo(layer));
+  r.stretches.forEach((s, i) => L.marker([s.lat, s.lng], {icon: L.divIcon({className: '', html: `<div class="num" style="box-shadow:0 0 0 2px var(--pin-ring)${openRow === i ? ';background:var(--pin-active-fill);color:var(--pin-active-text)' : ''}">${i + 1}</div>`, iconSize: [28, 28], iconAnchor: [14, 14]})})
+    .bindTooltip(`${i + 1}. ${esc(s.label)}, ${s.time}`).on('click', () => { openRow = i; render(); goTo(document.getElementById('spot' + i)); }).addTo(layer));
   if (pts.length) {
-    const ab = (p, letter, t) => L.marker(p, {title: t, zIndexOffset: 1000, icon: L.divIcon({className: '', iconSize: [28, 28],
-      html: `<div style="width:28px;height:28px;border-radius:50%;background:#111827;color:#fff;border:3px solid #fff;font-weight:800;display:grid;place-items:center">${letter}</div>`})})
+    const ab = (p, letter, t) => L.marker(p, {title: t, zIndexOffset: 1000, icon: L.divIcon({className: '', iconSize: [30, 30],
+      html: `<div style="width:30px;height:30px;border-radius:50%;background:${focus === 'google' ? 'var(--route-google)' : 'var(--pin-fill)'};color:${focus === 'google' ? 'var(--on-media)' : 'var(--pin-text)'};border:3px solid var(--pin-ring);font-weight:700;display:grid;place-items:center">${letter}</div>`})})
       .on('click', () => map.setView(p, 18)).addTo(layer);
     ab(pts[0], 'A', `A: start, ${r.leave}`); ab(pts.at(-1), 'B', `B: arrive, ${r.arrive}`);
     map.fitBounds(pts, {padding: [24, 24]});
@@ -440,45 +844,90 @@ window.gm_authFailure = () => { gmState = 'auth'; console.warn('Google Maps refu
   setTimeout(() => { if (gmState === 'loading') { gmState = 'failed'; if (rep) drawLeaflet(); } }, 20000);
 })();
 
+// Map base styles (Night walk). Business pins stay off as before: the map shows our own "open nearby" places instead.
+const KEEP = [{featureType: 'poi.business', stylers: [{visibility: 'off'}]}, {featureType: 'transit', elementType: 'labels.icon', stylers: [{visibility: 'simplified'}]}];
+const MAP_STYLE_DARK = [
+  {elementType: 'geometry', stylers: [{color: '#151A2B'}]}, {elementType: 'labels.text.fill', stylers: [{color: '#8E97B3'}]},
+  {elementType: 'labels.text.stroke', stylers: [{color: '#0E1220'}]},
+  {featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{color: '#262D45'}]},
+  {featureType: 'administrative.land_parcel', stylers: [{visibility: 'off'}]},
+  {featureType: 'landscape.man_made', elementType: 'geometry', stylers: [{color: '#181E31'}]},
+  {featureType: 'poi', elementType: 'geometry', stylers: [{color: '#1A2035'}]}, {featureType: 'poi', elementType: 'labels.text.fill', stylers: [{color: '#A3ABC4'}]},
+  {featureType: 'poi.park', elementType: 'geometry', stylers: [{color: '#17302B'}]}, {featureType: 'poi.park', elementType: 'labels.text.fill', stylers: [{color: '#7FA896'}]},
+  {featureType: 'road', elementType: 'geometry', stylers: [{color: '#232A42'}]}, {featureType: 'road', elementType: 'geometry.stroke', stylers: [{color: '#1A2035'}]},
+  {featureType: 'road', elementType: 'labels.text.fill', stylers: [{color: '#8E97B3'}]},
+  {featureType: 'road.arterial', elementType: 'geometry', stylers: [{color: '#283050'}]},
+  {featureType: 'road.highway', elementType: 'geometry', stylers: [{color: '#2F3859'}]}, {featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{color: '#1F2640'}]},
+  {featureType: 'road.highway', elementType: 'labels.text.fill', stylers: [{color: '#B9C2FF'}]},
+  {featureType: 'transit.line', elementType: 'geometry', stylers: [{color: '#2F3859'}]},
+  {featureType: 'transit.station', elementType: 'labels.text.fill', stylers: [{color: '#B9C2FF'}]},
+  {featureType: 'water', elementType: 'geometry', stylers: [{color: '#142642'}]}, {featureType: 'water', elementType: 'labels.text.fill', stylers: [{color: '#5F7FB0'}]},
+];
+const MAP_STYLE_LIGHT = [
+  {elementType: 'geometry', stylers: [{color: '#E8EAF0'}]}, {elementType: 'labels.text.fill', stylers: [{color: '#5E6680'}]},
+  {elementType: 'labels.text.stroke', stylers: [{color: '#FFFFFF'}]},
+  {featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{color: '#C5CAD8'}]},
+  {featureType: 'administrative.land_parcel', stylers: [{visibility: 'off'}]},
+  {featureType: 'landscape.man_made', elementType: 'geometry', stylers: [{color: '#EEF0F5'}]},
+  {featureType: 'poi', elementType: 'geometry', stylers: [{color: '#E1E4EC'}]}, {featureType: 'poi', elementType: 'labels.text.fill', stylers: [{color: '#4A5270'}]},
+  {featureType: 'poi.park', elementType: 'geometry', stylers: [{color: '#DCEBD3'}]}, {featureType: 'poi.park', elementType: 'labels.text.fill', stylers: [{color: '#4E6B4A'}]},
+  {featureType: 'road', elementType: 'geometry', stylers: [{color: '#FFFFFF'}]}, {featureType: 'road', elementType: 'geometry.stroke', stylers: [{color: '#E1E4EC'}]},
+  {featureType: 'road', elementType: 'labels.text.fill', stylers: [{color: '#5E6680'}]},
+  {featureType: 'road.highway', elementType: 'geometry', stylers: [{color: '#F7F8FB'}]}, {featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{color: '#C5CAD8'}]},
+  {featureType: 'transit.line', elementType: 'geometry', stylers: [{color: '#D2D6E2'}]},
+  {featureType: 'transit.station', elementType: 'labels.text.fill', stylers: [{color: '#3A428A'}]},
+  {featureType: 'water', elementType: 'geometry', stylers: [{color: '#D5DFF5'}]}, {featureType: 'water', elementType: 'labels.text.fill', stylers: [{color: '#4A6FA8'}]},
+];
+
 function draw() {
   if (gmState === 'failed' || gmState === 'auth') return drawLeaflet();
   if (gmState !== 'ok') return;          // gmReady will call draw()
   if (map && map.remove) { map.remove(); $('#map').className = ''; }
   const G = google.maps, el = $('#map');
   map = new G.Map(el, {mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: false,
-    styles: [{featureType: 'poi.business', stylers: [{visibility: 'off'}]}, {featureType: 'transit', elementType: 'labels.icon', stylers: [{visibility: 'simplified'}]}]});
+    backgroundColor: css('--surface-2'), styles: [...(dark() ? MAP_STYLE_DARK : MAP_STYLE_LIGHT), ...KEEP]});
   const g = rep.routes.google, w = rep.routes.pick, r = focus === 'google' ? gRoute() : rep.routes[focus];
   const other = focus === 'google' ? w : g, bounds = new G.LatLngBounds();
   const ll = c => ({lat: c[0], lng: c[1]});
   // The route you selected below (walk or another option) becomes the map's main route; the rest fades.
   const sel = focus === 'pick' ? (showWalk && rep.walk ? rep.walk : alt !== null && rep.others ? rep.others[alt] : null) : null;
-  const selColor = sel === rep.walk ? '#7c3aed' : '#0369a1', main = sel || r;
-  const line = (rt, color, weight, opacity, z, solid) => rt.segments.forEach(s => {
+  const selColor = sel === rep.walk ? css('--route-walk') : css('--route-alt'), main = sel || r;
+  // pat: 'route' = walks dotted, rides solid · 'dash' = Google, dashed · 'dot' = all dotted · 'solid'
+  const line = (rt, color, weight, opacity, z, pat) => rt.segments.forEach(s => {
     if (!s.coords.length) return;
     const path = s.coords.map(ll);
-    if (s.kind === 'walk' && !solid) new G.Polyline({map, path, strokeOpacity: 0, zIndex: z,
+    const p = pat === 'route' ? (s.kind === 'walk' ? 'dot' : 'solid') : pat;
+    if (p === 'dot') new G.Polyline({map, path, strokeOpacity: 0, zIndex: z,
       icons: [{icon: {path: G.SymbolPath.CIRCLE, scale: weight / 2.4, fillColor: color, fillOpacity: opacity, strokeOpacity: 0}, offset: '0', repeat: `${weight * 2}px`}]});
+    else if (p === 'dash') new G.Polyline({map, path, strokeOpacity: 0, zIndex: z,
+      icons: [{icon: {path: 'M 0,-1 0,1', strokeColor: color, strokeOpacity: opacity, strokeWeight: weight, scale: weight / 1.4}, offset: '0', repeat: `${weight * 3.6}px`}]});
     else new G.Polyline({map, path, strokeColor: color, strokeWeight: weight, strokeOpacity: opacity, zIndex: z});
     if (rt === main) path.forEach(p => bounds.extend(p));
   });
   if (sel) {
-    line(r, css('--w'), 4, .3, 1);                    // Stopwise's route, faded
-    line(sel, '#fff', 11, 1, 2, true);                // white casing so the selected route stands out
-    line(sel, selColor, 7, 1, 3, true);
+    line(r, css('--route-pick'), 4, .35, 1, 'route');            // Stopwise's route, faded
+    line(sel, css('--route-casing'), 11, 1, 2, 'solid');         // casing so the selected route stands out
+    line(sel, selColor, 6, 1, 3, sel === rep.walk ? 'dot' : 'solid');
+  } else if (focus === 'google') {
+    line(other, css('--route-pick'), 4, .45, 1, 'route');
+    line(r, css('--route-google'), 6, 1, 2, 'dash');
   } else {
-    if (other && !(focus === 'pick' && w.same_as_google)) line(other, focus === 'google' ? css('--w') : css('--g'), 4, .45, 1);
-    line(r, focus === 'google' ? css('--g') : css('--w'), 7, 1, 2);
+    if (other && !w.same_as_google) line(other, css('--route-google'), 4, .7, 1, 'dash');
+    line(r, css('--route-pick-casing'), 12, 1, 2, 'solid');      // outline under the recommended route
+    line(r, css('--route-pick'), 6, 1, 3, 'solid');
   }
   const dot = (p, color, scale, fill, title, z) => new G.Marker({map, position: p, title, zIndex: z,
     icon: {path: G.SymbolPath.CIRCLE, scale, fillColor: fill, fillOpacity: 1, strokeColor: color, strokeWeight: 2}});
   if (focus === 'pick' && !sel) {
-    r.points.filter(p => p.stuck).forEach(p => dot(ll([p.lat, p.lng]), css('--stuck'), 3.5, css('--stuck'), `${p.t}: nothing open within 100 m`, 3));
-    [...r.open_places, ...r.stretches.flatMap(x => x.suggest)].forEach(pl => dot(ll([pl.lat, pl.lng]), css('--w'), 6, '#fff', `${pl.name}${pl.open_until ? ', open until ' + pl.open_until : ''}`, 4));
+    r.points.filter(p => p.stuck).forEach(p => dot(ll([p.lat, p.lng]), css('--warn'), 3, css('--warn'), `${p.t}: nothing open within 100 m`, 4));
+    [...r.open_places, ...r.stretches.flatMap(x => x.suggest)].forEach(pl => dot(ll([pl.lat, pl.lng]), css('--accent-ink'), 6, css('--surface'), `${pl.name}${pl.open_until ? ', open until ' + pl.open_until : ''}`, 5));
     r.stretches.forEach((s, i) => {
-      const m = new G.Marker({map, position: ll([s.lat, s.lng]), zIndex: 10, title: `${i + 1}. ${s.label}, ${s.time}`,
-        label: {text: String(i + 1), color: '#fff', fontWeight: '700'},
-        icon: {path: G.SymbolPath.CIRCLE, scale: 12, fillColor: bad(s) ? css('--stuck') : css('--w'), fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3}});
-      m.addListener('click', () => { openRow = i; render(); document.getElementById('spot' + i)?.scrollIntoView({behavior: 'smooth'}); });
+      const act = openRow === i;
+      const m = new G.Marker({map, position: ll([s.lat, s.lng]), zIndex: act ? 15 : 10, title: `${i + 1}. ${s.label}, ${s.time}`,
+        label: {text: String(i + 1), color: css(act ? '--pin-active-text' : '--pin-text'), fontWeight: '700', fontSize: '12px'},
+        icon: {path: G.SymbolPath.CIRCLE, scale: act ? 14 : 12, fillColor: css(act ? '--pin-active-fill' : '--pin-fill'), fillOpacity: 1,
+               strokeColor: css(act ? '--pin-active-ring' : '--pin-ring'), strokeWeight: act ? 3 : 2}});
+      m.addListener('click', () => { openRow = i; render(); goTo(document.getElementById('spot' + i)); });
     });
   }
   const segs = main.segments.filter(s => s.coords.length);
@@ -488,9 +937,10 @@ function draw() {
     const out = document.createElement('button'); out.className = 'zoomout'; out.textContent = 'Whole route'; out.hidden = true;
     out.onclick = () => { map.fitBounds(bounds, 30); out.hidden = true; };
     map.controls[G.ControlPosition.TOP_RIGHT].push(out);
+    const gv = focus === 'google';
     const pin = (p, letter, t) => new G.Marker({map, position: p, zIndex: 20, title: t,
-      label: {text: letter, color: '#fff', fontWeight: '800', fontSize: '15px'},
-      icon: {path: G.SymbolPath.CIRCLE, scale: 13, fillColor: '#111827', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3}})
+      label: {text: letter, color: css(gv ? '--on-media' : '--pin-text'), fontWeight: '700', fontSize: '14px'},
+      icon: {path: G.SymbolPath.CIRCLE, scale: 15, fillColor: css(gv ? '--route-google' : '--pin-fill'), fillOpacity: 1, strokeColor: css('--pin-ring'), strokeWeight: 3}})
       .addListener('click', () => { map.panTo(p); map.setZoom(18); out.hidden = false; });
     pin(start, 'A', `A: start, ${main.leave}`); pin(end, 'B', `B: arrive, ${main.arrive}`);
     map.fitBounds(bounds, 30);
@@ -498,12 +948,12 @@ function draw() {
 }
 
 
-$('#status').textContent = 'Enter a trip and press Plan.';
 // for demos/tests: ?plan=1 presses Plan (a saved trip costs nothing); &open=N opens step N
 const qs = new URLSearchParams(location.search);
 for (const [k, id] of [['from', 'o'], ['to', 'd'], ['time', 't']]) if (qs.get(k)) $('#' + id).value = qs.get(k);   // demo links can pre-fill the trip
-if (location.search) history.replaceState(null, '', location.pathname);   // a demo link plans once; a refresh after that starts blank
-if (qs.has('plan')) run().then(() => { if (qs.get('view') === 'google') focus = 'google'; if (qs.has('walk')) showWalk = true; if (qs.has('alt')) alt = +qs.get('alt'); if (qs.has('open')) openRow = +qs.get('open'); render(); if (qs.has('ci')) document.querySelector('[data-ci]')?.click(); if (qs.has('how')) { const d = document.querySelector('details.picked'); if (d) { d.open = true; } } });
+history.replaceState({s: qs.has('plan') ? 'planScreen' : 'landing'}, '', location.pathname);   // a demo link plans once; a refresh after that starts fresh
+show(qs.has('plan') ? 'planScreen' : 'landing');
+if (qs.has('plan')) run().then(() => { if (!rep) return; if (qs.get('view') === 'google') focus = 'google'; if (qs.has('walk')) showWalk = true; if (qs.has('alt')) alt = +qs.get('alt'); if (qs.has('open')) openRow = +qs.get('open'); render(); if (qs.has('ci')) document.querySelector('[data-ci]')?.click(); if (qs.has('how')) { const d = document.querySelector('details.picked'); if (d) { d.open = true; } } });
 </script>
 </body>
 </html>
