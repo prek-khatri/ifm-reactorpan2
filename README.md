@@ -6,7 +6,7 @@ Stopwise is a trip planner for when you're getting around on your own, especiall
 
 It's a planning app, not a safety app. It never calls a street "safe". It shows what can be known before you leave: what's open, how long you'll stand at a stop, the weather, and what the place looks like at that hour. The decision stays with you.
 
-Built solo by **Preksha Premesh Khatri** at the IFM PAN 2 World Model Build Day (San Francisco, Dec 13, 2026). It extends **Stride**, an earlier SearchHack project that compared Google's route with one that keeps you near open places. New here: the PAN 2 previews, street lights per stop, check-ins, Google Places, and the walking option.
+Built solo by **Preksha Premesh Khatri** at the IFM PAN 2 World Model Build Day (San Francisco, Dec 13, 2026). It's an extension of **[Stride](https://github.com/prek-khatri/search-hacks)**, my earlier SearchHack project (see [Built on Stride](#built-on-stride)).
 
 <p align="center">
   <img src="docs/images/landing.png" width="200" alt="Stopwise landing screen">
@@ -19,6 +19,22 @@ Built solo by **Preksha Premesh Khatri** at the IFM PAN 2 World Model Build Day 
 **On two real trips, Stopwise cut the time outside with nothing open by 85%:** Sunnyvale 9.9 → 1.5 min, and downtown San Francisco 4.7 → 0.7 min while arriving a minute sooner.
 
 ---
+
+## Built on Stride
+
+Stopwise is an extension of **[Stride](https://github.com/prek-khatri/search-hacks)** ("Know your route. Take it in stride."), which I built at SearchHack (Telem AI) in Sunnyvale on Nov 14, 2026. Stride showed Google's fastest route next to one that keeps you near open businesses while you walk and wait.
+
+Stopwise keeps that core idea and the rule for which routes can compete (leave within 10 minutes of Google's, fewer minutes outside with nothing open), and adds:
+
+| New in Stopwise | What it does |
+|---|---|
+| **PAN 2 previews** | Each walk and stop shown at the time you'll be there, rolled forward from the real Street View photo |
+| **Time-lapse** | Watch the real daytime photo turn into your time, so you recognise the place |
+| **Google Places, minute by minute** | Checks what's open within 100 m at the exact minute you're there |
+| **Street lights per stop** | Counted in real Street View photos and shown on every walk and stop |
+| **Check-ins** | Anyone at a stop can report lighting, what's open or shelter for the next person |
+| **Walking option** | The same trip on foot, with its time and (for shorter walks) its minutes outside with nothing open, to compare |
+| **App prototype** | Landing, plan and trip screens, with recent trips and light/dark mode |
 
 ## What you see
 
